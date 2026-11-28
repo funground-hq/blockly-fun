@@ -36,7 +36,8 @@ OWN = frozenset({"def"})
 # The canvas and shape statements: drawn with no hat, they mean a script. `show` is absent: it has no block of its own
 # (a `call` block would hide it).
 DRAWING = frozenset({"canvas_size", "background", "fill", "outline", "no_outline", "no_fill", "outline_width",
-                     "circle", "rectangle", "line", "write", "text_size", "text_align"})
+                     "circle", "rectangle", "line", "write", "text_size", "text_align",
+                     "ellipse", "dot", "draw_picture", "move_origin", "turn", "remember_style", "back_to_style", "opacity"})
 
 # The statement inputs of each block that has bodies (the `body` lists of editor/blocks/table.js; a test keeps the two
 # the same). An `if` has DO0, DO1 ... and ELSE (see `body_inputs`).

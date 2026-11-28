@@ -80,7 +80,8 @@ const OWN = new Set(["def"]);
 // The canvas and shape statements: drawn with no hat, they mean a script. `show` is absent: it has no block of its own (a `call` block
 // would hide it). The same list as DRAWING in next_blocks.py.
 const DRAWING = new Set(["canvas_size", "background", "fill", "outline", "no_outline", "no_fill", "outline_width",
-  "circle", "rectangle", "line", "write", "text_size", "text_align"]);
+  "circle", "rectangle", "line", "write", "text_size", "text_align",
+  "ellipse", "dot", "draw_picture", "move_origin", "turn", "remember_style", "back_to_style", "opacity"]);
 
 /** The statements of the top level in program order: the stacks by place, each head followed by its chain; a leading docstring left out. */
 export function topSequence(workspace) {

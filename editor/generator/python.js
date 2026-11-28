@@ -421,7 +421,15 @@ const fromTemplate = (id) => define(id, (b) => {
   const keywords = optionsOf(def, b.bfState).map((o) => `, ${o.kw}=${g.need(b, o.slot)}`).join("");
   return line(keywords ? code.replace(/\)$/, () => keywords + ")") : code);
 });
-for (const id of ["canvas_size", "background", "fill", "outline", "rectangle", "text_align"]) fromTemplate(id);
+for (const id of ["canvas_size", "background", "fill", "outline", "rectangle", "text_align", "draw_picture"]) fromTemplate(id);
+// BF-18 (BF-D-056)
+drawing("ellipse", "ellipse", ["X", "Y", "W", "H"]);
+drawing("dot", "point", ["X", "Y"]);
+drawing("move_origin", "translate", ["X", "Y"]);
+drawing("turn", "rotate", ["DEGREES"]);
+drawing("remember_style", "push", []);
+drawing("back_to_style", "pop", []);
+drawing("opacity", "opacity", ["N"]);
 drawing("circle", "circle", ["X", "Y", "D"]);
 drawing("line", "line", ["X1", "Y1", "X2", "Y2"]);
 drawing("write", "text", ["TEXT", "X", "Y"]);

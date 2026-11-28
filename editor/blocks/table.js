@@ -306,6 +306,11 @@ export const BLOCKS = [
     scratch: "circle at x {X} y {Y} size {D}", call: "f.circle", python: "f.circle({X}, {Y}, {D})", line: "f.circle(x, y, d)",
   },
   {
+    type: "ellipse", kind: "statement", cat: "shapes",
+    scratch: "ellipse at x {X} y {Y} width {W} height {H}", call: "f.ellipse", python: "f.ellipse({X}, {Y}, {W}, {H})", line: "f.ellipse(x, y, w, h)",
+  },
+  { type: "dot", kind: "statement", cat: "shapes", scratch: "dot at x {X} y {Y}", call: "f.point", python: "f.point({X}, {Y})", line: "f.point(x, y)" },
+  {
     type: "rectangle", kind: "statement", cat: "shapes",
     scratch: "rectangle at x {X} y {Y} width {W} height {H}", call: "f.rect", python: "f.rect({X}, {Y}, {W}, {H})", line: "f.rect(x, y, w, h)",
     formLabel: "square corners",
@@ -321,6 +326,16 @@ export const BLOCKS = [
   {
     type: "write", kind: "statement", cat: "shapes",
     scratch: "write {TEXT} at x {X} y {Y}", call: "f.text", python: "f.text({TEXT}, {X}, {Y})", line: "f.text(t, x, y)",
+  },
+  {
+    // BF-18 (BF-D-056): the picture at its own size, or with a width and a height; the nine-argument crop stays a call block
+    type: "draw_picture", kind: "statement", cat: "shapes",
+    scratch: "draw picture {PICTURE} at x {X} y {Y}", call: "f.image", python: "f.image({PICTURE}, {X}, {Y})", line: "f.image(p, x, y)",
+    formLabel: "its own size",
+    forms: [{
+      id: "size", label: "with a size", scratch: "draw picture {PICTURE} at x {X} y {Y} width {W} height {H}",
+      python: "f.image({PICTURE}, {X}, {Y}, {W}, {H})", line: "f.image(p, x, y, w, h)",
+    }],
   },
   // The drawing kit, part 2 (BF-D-033): five more of the names the examples use most.
   { type: "no_outline", kind: "statement", cat: "canvas", call: "f.no_stroke", scratch: "no outline", python: "f.no_stroke()", line: "f.no_stroke()" },
@@ -352,6 +367,16 @@ export const BLOCKS = [
       python: "f.text_align([ALIGN], [VALIGN])", line: "f.text_align(x, y)",
     }],
   },
+  // The canvas, moved, turned and kept (BF-18, BF-D-056). remember_style and back_to_style stay two statements, as push and pop are in
+  // Python (BF-Q-13 may ask for a C-shaped block later).
+  { type: "move_origin", kind: "statement", cat: "canvas", call: "f.translate", scratch: "move origin by x {X} y {Y}", python: "f.translate({X}, {Y})", line: "f.translate(x, y)" },
+  { type: "turn", kind: "statement", cat: "canvas", call: "f.rotate", scratch: "turn {DEGREES} degrees", python: "f.rotate({DEGREES})", line: "f.rotate(d)" },
+  { type: "remember_style", kind: "statement", cat: "canvas", call: "f.push", scratch: "remember style and position", python: "f.push()", line: "f.push()" },
+  {
+    type: "back_to_style", kind: "statement", cat: "canvas", call: "f.pop",
+    scratch: "go back to remembered style and position", python: "f.pop()", line: "f.pop()",
+  },
+  { type: "opacity", kind: "statement", cat: "canvas", call: "f.opacity", scratch: "opacity {N}", python: "f.opacity({N})", line: "f.opacity(n)" },
   {
     type: "sketch_value", kind: "value", cat: "canvas",
     fields: {
@@ -481,11 +506,17 @@ export const DEFAULTS = {
   fill: { COLOR: text("tomato") },
   outline: { COLOR: text("black") },
   circle: { X: number(320), Y: number(200), D: number(80) },
+  ellipse: { X: number(320), Y: number(200), W: number(120), H: number(80) },
+  dot: { X: number(320), Y: number(200) },
   rectangle: { X: number(100), Y: number(100), W: number(200), H: number(120) },
   line: { X1: number(0), Y1: number(0), X2: number(640), Y2: number(400) },
   write: { TEXT: text("Hello!"), X: number(20), Y: number(40) },
   outline_width: { N: number(4) },
   text_size: { N: number(24) },
+  draw_picture: { PICTURE: name("picture"), X: number(0), Y: number(0) },
+  move_origin: { X: number(100), Y: number(100) },
+  turn: { DEGREES: number(45) },
+  opacity: { N: number(128) },
   sound_melody: { TEXT: text("C D E") },
   sound_note: { NOTE: text("C4"), SECONDS: number(1) },
   sound_tone: { HZ: number(440), SECONDS: number(1) },
@@ -507,6 +538,7 @@ export const FORM_DEFAULTS = {
   background: { rgb: { R: number(0), G: number(0), B: number(0) }, rgba: { R: number(0), G: number(0), B: number(0), A: number(255) } },
   outline: { rgb: { R: number(0), G: number(0), B: number(0) }, rgba: { R: number(0), G: number(0), B: number(0), A: number(255) } },
   rectangle: { corners: { R: number(0) } },
+  draw_picture: { size: { W: number(100), H: number(100) } },
   canvas_size: { title: { TITLE: text("") }, fps: { FPS: number(60) }, margin: { MARGIN: number(0) } },
 };
 

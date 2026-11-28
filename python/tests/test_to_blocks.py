@@ -546,6 +546,33 @@ def test_a_shape_with_forms_opens_as_the_named_block_in_its_form(call, kind, for
     assert "extraState" not in block or set(block["extraState"]) == {"form"}   # the first form saves exactly what it did
 
 
+@pytest.mark.parametrize("call, kind, form, slots", [
+    ("f.ellipse(1, 2, 3, 4)", "ellipse", None, ["X", "Y", "W", "H"]),
+    ("f.point(1, 2)", "dot", None, ["X", "Y"]),
+    ("f.image(pic, 1, 2)", "draw_picture", None, ["PICTURE", "X", "Y"]),
+    ("f.image(pic, 1, 2, 3, 4)", "draw_picture", "size", ["PICTURE", "X", "Y", "W", "H"]),
+    ("f.translate(1, 2)", "move_origin", None, ["X", "Y"]),
+    ("f.rotate(45)", "turn", None, ["DEGREES"]),
+    ("f.push()", "remember_style", None, []),
+    ("f.pop()", "back_to_style", None, []),
+    ("f.opacity(128)", "opacity", None, ["N"]),
+])
+def test_the_eight_drawing_blocks_of_bf_18(call, kind, form, slots):
+    block = drawing(call)
+    assert block["type"] == "bf_" + kind
+    assert form_of(block) == form
+    assert list(block.get("inputs", {})) == slots
+
+
+@pytest.mark.parametrize("call", [
+    "f.image(pic, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "f.image(pic, 1)", "f.image(pic, 1, 2, 3)", "f.point(1, 2, 3)", "f.point(1)",
+    "f.rotate()", "f.rotate(1, 2)", "f.push(1)", "f.pop(1)", "f.translate(1)", "f.opacity()", "f.ellipse(1, 2, 3)",
+    "f.opacity(amount=5)", "f.image(pic, 1, 2, w=3, h=4)",
+])
+def test_the_calls_the_eight_blocks_do_not_fit_stay_call_blocks(call):
+    assert drawing(call)["type"] in ("bf_method", "bf_code")
+
+
 def test_text_align_with_two_words_is_its_second_form():
     one = drawing("f.text_align(\"right\")")
     assert one == {"type": "bf_text_align", "fields": {"ALIGN": "right"}}

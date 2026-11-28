@@ -253,6 +253,28 @@ test("a colour the learner chose is not dropped by a tap; the buttons are there 
   });
 });
 
+test("BF-18: draw picture changes between its own size and a width and height, and the eight new blocks write their Python", async () => {
+  const p = variable("pic");
+  assert.equal(codeOf(block("ellipse", { inputs: { X: shadow(1), Y: shadow(2), W: shadow(3), H: shadow(4) } })), sketch("f.ellipse(1, 2, 3, 4)\n"));
+  assert.equal(codeOf(block("dot", { inputs: { X: shadow(1), Y: shadow(2) } })), sketch("f.point(1, 2)\n"));
+  assert.equal(codeOf(block("move_origin", { inputs: { X: shadow(1), Y: shadow(2) } })), sketch("f.translate(1, 2)\n"));
+  assert.equal(codeOf(block("turn", { inputs: { DEGREES: shadow(45) } })), sketch("f.rotate(45)\n"));
+  assert.equal(codeOf(block("opacity", { inputs: { N: shadow(9) } })), sketch("f.opacity(9)\n"));
+  assert.equal(codeOf(block("remember_style")), sketch("f.push()\n"));
+  assert.equal(codeOf(block("back_to_style")), sketch("f.pop()\n"));
+  await withEditor(async (editor, element) => {
+    editor.load(program([block("draw_picture", { inputs: { PICTURE: p, X: shadow(1), Y: shadow(2) } })]));
+    await later();
+    await pick(element, blockOf(editor, "draw_picture"));
+    assert.deepEqual(gearLabels(element), ["with a size"]);
+    await tap(element, "form-size");
+    assert.equal(editor.toPython(), sketch("f.image(pic, 1, 2, 100, 100)\n"));
+    assert.deepEqual(gearLabels(element), ["its own size"]);
+    await tap(element, "form-first");
+    assert.equal(editor.toPython(), sketch("f.image(pic, 1, 2)\n"));
+  });
+});
+
 test("a rectangle keeps x, y, width and height across the change, and the corner is blank until it is typed", async () => {
   await withEditor(async (editor, element) => {
     editor.load(program([block("rectangle", { inputs: { X: variable("a"), Y: shadow(20), W: variable("w"), H: shadow(40) } })]));
