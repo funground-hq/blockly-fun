@@ -1,5 +1,6 @@
 // Builds dist/: the editor as one ES module for a host page (dist/blockly-fun.js, Blockly inside) and, beside it,
-// the converter's Python files (dist/blockly_fun/), which the host sends to its runner (python_bridge.js), and
+// the converter's Python files (dist/blockly_fun/), which the host sends to its runner (python_bridge.js), the
+// host's build tools in Python (HOST_TOOLS: run where the host builds its site, never sent to a page), and
 // Blockly's media (dist/media/).
 //
 //   export PATH=/c/sw/nodejs:$PATH; npm run build
@@ -18,6 +19,8 @@ import { CONVERTER_FILES } from "../editor/python_bridge.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
+/** Python a host runs when it builds its pages (the next-block table, S-314); beside the converter, never fetched by a page. */
+const HOST_TOOLS = ["blockly_fun/next_blocks.py"];
 
 const blocklyCore = {
   name: "blockly-core",
@@ -50,7 +53,7 @@ await build({
 });
 // Blockly's icons and sounds (51 KB), for createBlocksEditor({media}): a host serves them beside the bundle
 cpSync(join(ROOT, "node_modules", "blockly", "media"), join(DIST, "media"), { recursive: true });
-for (const path of CONVERTER_FILES) {
+for (const path of [...CONVERTER_FILES, ...HOST_TOOLS]) {
   mkdirSync(join(DIST, dirname(path)), { recursive: true });
   copyFileSync(join(ROOT, "python", path), join(DIST, path));
 }
@@ -60,4 +63,4 @@ const size = (path) => {
   return `${(bytes.length / 1024).toFixed(0)} KB (${(gzipSync(bytes).length / 1024).toFixed(0)} KB gzipped)`;
 };
 console.log(`dist/blockly-fun.js ${size("blockly-fun.js")}`);
-for (const path of CONVERTER_FILES) console.log(`dist/${path} ${size(path)}`);
+for (const path of [...CONVERTER_FILES, ...HOST_TOOLS]) console.log(`dist/${path} ${size(path)}`);
