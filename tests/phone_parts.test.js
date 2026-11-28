@@ -189,8 +189,8 @@ test("addVariable keeps a header (a docstring) above the imports", () => {
 
 const fakeRank = (def) => ({ circle: 138, fill: 201, background: 150, rectangle: 100, line: 60, write: 50 })[def.type] ?? 0;
 
-test("BF-18: the eight new drawing blocks are not on the phone's list, however the catalogue ranks them (BF-Q-13)", () => {
-  const eight = ["ellipse", "dot", "draw_picture", "move_origin", "turn", "remember_style", "back_to_style", "opacity"];
+test("BF-18: the new drawing blocks (and keep_style) are not on the phone's list, however the catalogue ranks them (BF-Q-13)", () => {
+  const eight = ["ellipse", "dot", "draw_picture", "move_origin", "turn", "keep_style", "remember_style", "back_to_style", "opacity"];
   for (const type of eight) assert.ok(BLOCKS.some((d) => d.type === type), `${type} is a block`);
   const scope = phoneScope(BLOCKS, () => 500).map((d) => d.type);
   for (const type of eight) assert.ok(!scope.includes(type), type);

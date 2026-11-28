@@ -351,3 +351,15 @@ test("a block with no forms has the gear it had; a block with forms has its form
     assert.deepEqual(gearFor(blockOf(editor, "fill")).map((b) => b.id), ["form-rgb", "form-rgba"]);
   });
 });
+
+test("keep_style writes f.push(), its body at the same indent, f.pop(); an empty one writes no pass", () => {
+  const turn = block("turn", { inputs: { DEGREES: shadow(45) } });
+  const dot = block("dot", { inputs: { X: shadow(1), Y: shadow(2) } });
+  turn.next = { block: dot };
+  assert.equal(codeOf(block("keep_style", { inputs: { DO: { block: turn } } })), sketch("f.push()\nf.rotate(45)\nf.point(1, 2)\nf.pop()\n"));
+  assert.equal(codeOf(block("keep_style")), sketch("f.push()\nf.pop()\n"));
+  // one inside another, and inside a C: the body is indented by the C it is in, not by itself
+  const inner = block("keep_style", { inputs: { DO: { block: turn } } });
+  const outer = block("repeat", { inputs: { N: shadow(3), DO: { block: block("keep_style", { inputs: { DO: { block: inner } } }) } } });
+  assert.equal(codeOf(outer), sketch("for _ in range(3):\n    f.push()\n    f.push()\n    f.rotate(45)\n    f.point(1, 2)\n    f.pop()\n    f.pop()\n"));
+});

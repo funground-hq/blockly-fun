@@ -345,6 +345,11 @@ function layout(block, def, settings, state) {
   }
   addLine(block, rows, hasShapes(def) ? lineOf(def, state) : def.line, 0);
   for (const name of def.body || []) block.appendStatementInput(name);
+  // the last line of a C (keep_style: "then go back"), under the body
+  if (def.tail) {
+    block.appendDummyInput("TAIL").appendField(new Blockly.FieldLabel(def.tail[settings.words] ?? def.tail.scratch));
+    addLine(block, rows, def.tailLine, 1);
+  }
 }
 
 /**
@@ -838,7 +843,7 @@ export function toolbox() {
     contents: [SEARCH, ...CATEGORIES.map((cat) => {
       const head = { kind: "category", name: cat.name, colour: cat.colour, icon: cat.icon };
       if (cat.id === "functions") return { ...head, custom: OWN_CATEGORY };
-      return { ...head, contents: BLOCKS.filter((b) => b.cat === cat.id).map((b) => entry(b.type)) };
+      return { ...head, contents: BLOCKS.filter((b) => b.cat === cat.id && b.toolbox !== false).map((b) => entry(b.type)) };
     })],
   };
 }

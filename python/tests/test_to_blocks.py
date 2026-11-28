@@ -630,7 +630,7 @@ def test_the_drawing_shapes_are_the_ones_of_the_blocks_table():
 
     expected = {}
     for row in rows.values():
-        if not row.get("call", "").startswith("f.") or row["kind"] != "statement":
+        if not row.get("call", "").startswith("f.") or row["kind"] != "statement" or row.get("body"):   # a C (keep_style) is not in _DRAWING
             continue
         shapes = [(None, row["python"])] + [(form["id"], form["python"]) for form in row.get("forms", [])]
         for form, python in shapes:
@@ -646,3 +646,74 @@ def test_the_drawing_shapes_are_the_ones_of_the_blocks_table():
     assert converter._TEXT_VALIGN == tuple(o["value"] for o in align["VALIGN"]["options"])
     assert [form["id"] for form in rows["text_align"]["forms"]] == ["vertical"]
     assert converter._SIZE_OPTIONS == {o["kw"]: o["slot"] for o in rows["canvas_size"]["options"]}
+
+
+# -- push and pop as one block (keep_style) ---------------------------------------------------------------------------
+
+def sketch_kinds(body):
+    """The block types of a sketch's top stack, one chain, each with its body's types under it (a flat description)."""
+    def walk(block):
+        out = [block["type"][3:]]
+        for name, value in block.get("inputs", {}).items():
+            if name == "DO":
+                out.append([t for b in chain(value["block"]) for t in walk(b)])
+        return out
+    return [t for b in chain(first(f"import funground as f\n\n{body}\nf.show()\n")) for t in walk(b)]
+
+
+def test_a_push_and_its_pop_in_one_list_are_one_keep_style_with_the_body_between():
+    block = first("import funground as f\n\nf.push()\nf.translate(1, 2)\nf.rotate(3)\nf.pop()\nf.circle(1, 2, 3)\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert [b["type"] for b in chain(block["inputs"]["DO"]["block"])] == ["bf_move_origin", "bf_turn"]
+    assert [b["type"] for b in chain(block)] == ["bf_keep_style", "bf_circle"]
+
+
+def test_pairs_nest_and_an_empty_pair_has_no_body():
+    block = first("import funground as f\n\nf.push()\nf.push()\nf.pop()\nf.rotate(1)\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    inner, turn = chain(block["inputs"]["DO"]["block"])
+    assert (inner["type"], turn["type"]) == ("bf_keep_style", "bf_turn")
+    assert "inputs" not in inner
+
+
+def test_the_comments_and_blank_lines_of_a_pair_go_where_any_statement_and_body_have_them():
+    block = first("import funground as f\n\nf.push()  # kept\n\nf.rotate(1)\n# end of the body\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert block["icons"]["comment"]["text"] == "kept"
+    assert block["extraState"] == {"trailing": True}
+    turn, tail = chain(block["inputs"]["DO"]["block"])
+    assert turn["extraState"] == {"blank": 1}
+    assert (tail["type"], tail["fields"]["TEXT"]) == ("bf_code", "# end of the body")
+
+
+@pytest.mark.parametrize("body", [
+    "f.push()\nf.rotate(1)\nf.pop()  # back",          # a comment on the pop's line
+    "f.push()\nf.rotate(1)\n\nf.pop()",                # a blank line above the pop
+    "f.push()\n\nf.pop()",                             # ... in an empty pair
+    "f.push()\nf.rotate(1)\n    # off\nf.pop()",       # a comment above the pop at another indent
+    "f.push(); f.rotate(1)\nf.pop()",                  # the push shares its line
+    "f.push()\nf.rotate(1); f.pop()",                  # the pop shares its line
+    "f.push()\nf.rotate(1)",                           # no pop
+    "f.rotate(1)\nf.pop()",                            # no push
+])
+def test_a_pair_that_would_not_come_back_exactly_stays_two_blocks(body):
+    kinds_made = sketch_kinds(body)
+    assert "keep_style" not in kinds_made
+
+
+def test_a_push_and_a_pop_in_other_lists_are_not_paired():
+    source = "import funground as f\n\ndef a():\n    f.push()\n\n\ndef b():\n    f.pop()\n"
+    assert "bf_keep_style" not in str(to_blocks(source))
+    assert "bf_remember_style" in str(to_blocks(source)) and "bf_back_to_style" in str(to_blocks(source))
+
+
+def test_a_pair_inside_a_body_is_a_keep_style_of_that_body():
+    block = first("import funground as f\n\nfor _ in range(3):\n    f.push()\n    f.rotate(1)\n    f.pop()\nf.show()\n")
+    assert block["type"] == "bf_repeat"
+    assert block["inputs"]["DO"]["block"]["type"] == "bf_keep_style"
+
+
+def test_a_pass_between_a_pair_stays_python_code():
+    block = first("import funground as f\n\nf.push()\npass\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert block["inputs"]["DO"]["block"]["fields"]["TEXT"] == "pass"

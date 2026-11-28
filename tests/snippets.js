@@ -117,6 +117,15 @@ export const SNIPPETS = [
   "import funground as f\n\nf.push()\nf.translate(10, 20)\nf.rotate(-90)\nf.pop()\nf.show()\n",
   "import funground as f\n\npic = f.load_image(\"cat.png\")\nf.image(pic, 10, 20)\nf.image(pic, 10, 20, 100, 50)\nf.show()\n",
   "import funground as f\n\nf.image(pic, 1, 2, 3, 4, 5, 6, 7, 8, 9)\nf.point(1, 2, 3)\nf.image(pic, 1)\nf.rotate()\nf.push(1)\nf.show()\n",
+  // keep_style (push and pop as one block): a body, nested pairs, an empty pair, comments and a blank line, an unpaired push and pop,
+  // and the pairs that stay two blocks (a comment on the pop, a blank line above it)
+  "import funground as f\n\nf.push()\nf.translate(10, 20)\nf.rotate(-90)\nf.circle(1, 2, 3)\nf.pop()\nf.circle(4, 5, 6)\nf.show()\n",
+  "import funground as f\n\nf.push()\nf.translate(1, 2)\nf.push()\nf.rotate(3)\nf.pop()\nf.push()\nf.pop()\nf.pop()\nf.show()\n",
+  "import funground as f\n\nf.push()\nf.pop()\nf.show()\n",
+  "import funground as f\n\n# the whole\nf.push()  # kept\n\nf.rotate(1)\n\n# inside\nf.circle(1, 2, 3)\n# end of the body\nf.pop()\n\nf.circle(4, 5, 6)\nf.show()\n",
+  "import funground as f\n\nfor _ in range(3):\n    f.push()\n    f.rotate(1)\n    if True:\n        f.circle(1, 2, 3)\n    f.pop()\nf.show()\n",
+  "import funground as f\n\ndef a():\n    f.push()\n    f.rotate(1)\n\n\ndef b():\n    f.pop()\n\n\nf.circle(1, 2, 3)\nf.show()\n",
+  "import funground as f\n\nf.push()\nf.rotate(1)\nf.pop()  # back\nf.push()\nf.rotate(2)\n\nf.pop()\nf.push()\npass\nf.pop()\nf.show()\n",
   // ... and the shapes left out stay call blocks: another count or word, a keyword the block has none for, a starred argument, a repeat
   "import funground as f\n\nf.rect(1, 2, 3, 4, 5, 6, 7, 8)\nf.size(400, 300, landscape=True)\nf.size(400)\nf.size(400, 300, title=\"A\", landscape=True)\nf.fill(1, 2)\nf.fill(*rgb)\nf.size(*xy, fps=30)\nf.text_align(\"left\", \"top\", \"x\")\nf.text_align(\"justify\", \"top\")\nf.text_align(\"left\", \"middle\")\nf.show()\n",
   "import funground as f\n\nf.fill(1, 2, 3, 4, 5)\nf.fill(r=1, g=2, b=3)\nf.size(400, 300, **options)\nf.size(w, h=300, fps=30)\nf.rect(1, 2, 3, 4, radius=5)\nf.show()\n",

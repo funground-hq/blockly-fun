@@ -130,7 +130,7 @@ def _is_header(blocks: list[dict]) -> bool:
 
 _TOP_BLOCKS = {PREFIX + "def", *(PREFIX + kind for kind in _HATS.values())}   # each a stack of its own (BF-D-013)
 # The blocks that need `import funground as f` (the sound, camera and ml blocks need their own library's import instead)
-_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _, _ in _DRAWING.values()), "text_align", "sketch_value")}
+_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _, _ in _DRAWING.values()), "text_align", "sketch_value", "keep_style")}
 
 # The names a "Python code" block's text uses, as the generator reads them (python.js sharedNames): comments and
 # strings left out, and a name after a dot is an attribute, not a name.
@@ -602,19 +602,92 @@ class _Converter:
         """
         pieces: list[tuple[dict, int]] = []
         previous_end = anchor
+        pairs = self._push_pairs(nodes)
+        paired_to = -1   # the statements up to this index are a keep_style's, already converted
         for index, node in enumerate(nodes):
+            if index <= paired_to:
+                continue
             start = self._start_row(node)
             groups, blanks = self._comments_above(previous_end, start)
-            block = self._statement(node, top)
+            if index in pairs:
+                paired_to = pairs[index]
+                block = self._keep_style(nodes[index + 1:paired_to], node, nodes[paired_to])
+            else:
+                block = self._statement(node, top)
             trailing = None
             if block["type"] != PREFIX + "code":  # a code block's text holds its end-of-line comment already
                 following = nodes[index + 1] if index + 1 < len(nodes) else None
                 trailing = self._trailing_comment(node, following)
             pieces.extend(self._place_comments(block, start, groups, blanks, trailing))
-            previous_end = node.end_lineno
+            previous_end = nodes[max(index, paired_to)].end_lineno
         column = None if top or any_column or not nodes else nodes[0].col_offset
         pieces.extend(self._comments_after(previous_end, limit, column))
         return pieces
+
+    # -- push and pop as one block (keep_style) --------------------------------------------------------------------
+
+    def _is_push_pop(self, node: ast.stmt) -> str | None:
+        """"push" or "pop" for a statement that is exactly `f.push()` or `f.pop()`, else None."""
+        call = node.value if isinstance(node, ast.Expr) else None
+        if (self.funground and isinstance(call, ast.Call) and not call.args and not call.keywords
+                and isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "f" and call.func.attr in ("push", "pop")):
+            return call.func.attr
+        return None
+
+    def _push_pairs(self, nodes: list[ast.stmt]) -> dict[int, int]:
+        """
+        The `f.push()` statements of one list of statements that become a keep_style, each with the index of its
+        `f.pop()` in the same list (a push and a pop inside count as a pair of their own, nested). A pair is made only
+        when the block writes the text back as it stands; otherwise both stay blocks of their own.
+        """
+        pairs: dict[int, int] = {}
+        index = 0
+        while index < len(nodes):
+            match = self._matching_pop(nodes, index) if self._is_push_pop(nodes[index]) == "push" else None
+            if match is not None and self._pair_is_exact(nodes, index, match):
+                pairs[index] = match
+                index = match + 1
+            else:
+                index += 1
+        return pairs
+
+    def _matching_pop(self, nodes: list[ast.stmt], push: int) -> int | None:
+        depth = 0
+        for index in range(push, len(nodes)):
+            kind = self._is_push_pop(nodes[index])
+            depth += 1 if kind == "push" else -1 if kind == "pop" else 0
+            if depth == 0:
+                return index
+        return None
+
+    def _pair_is_exact(self, nodes: list[ast.stmt], push: int, pop: int) -> bool:
+        """
+        The block writes `f.push()`, the body at the same indent, `f.pop()`: no comment on the pop's line, each of the
+        two alone on its line, no blank line above the pop (the body's end would lose it), and the comments between the
+        body's last statement and the pop at the pop's own indent (a body ends with the comments indented with it).
+        """
+        first, last = nodes[push], nodes[pop]
+        before = nodes[pop - 1]
+        if last.end_lineno in self.comments or before.end_lineno >= last.lineno:
+            return False
+        if push + 1 < pop and nodes[push + 1].lineno <= first.end_lineno:
+            return False
+        if push > 0 and nodes[push - 1].end_lineno >= first.lineno:
+            return False
+        if pop + 1 < len(nodes) and nodes[pop + 1].lineno <= last.end_lineno:
+            return False
+        gap = range(before.end_lineno + 1, last.lineno)
+        if gap and self.lines[last.lineno - 2].strip() == "":
+            return False
+        return all(self.comments[row].col == last.col_offset for row in gap if row in self.comments)
+
+    def _keep_style(self, inner: list[ast.stmt], push: ast.stmt, pop: ast.stmt) -> dict:
+        """The block for `f.push()`, the statements between, and `f.pop()`. An empty body is an empty input (a `pass`
+        in it stays Python code, as the block writes no `pass` of its own)."""
+        self.needs.add("funground")
+        pieces = self._statements(inner, push.end_lineno, pop.lineno - 1, any_column=True)
+        return _block("keep_style", inputs={"DO": {"block": _chain([block for block, _ in pieces])}} if pieces else None)
 
     def _start_row(self, node: ast.stmt) -> int:
         decorators = getattr(node, "decorator_list", None) or []
@@ -733,7 +806,7 @@ class _Converter:
 
     def _statement(self, node: ast.stmt, top: bool) -> dict:
         """The block for one statement, or a "Python code" block with its exact text."""
-        if top and id(node) in self.kept_whole:
+        if id(node) in self.kept_whole:   # only top-level statements are in it
             return self._code_statement(node)
         line = self.lines[self._start_row(node) - 1]
         outer, self.indent = self.indent, line[:len(line) - len(line.lstrip())]

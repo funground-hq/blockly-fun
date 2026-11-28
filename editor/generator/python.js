@@ -428,6 +428,13 @@ drawing("dot", "point", ["X", "Y"]);
 drawing("move_origin", "translate", ["X", "Y"]);
 drawing("turn", "rotate", ["DEGREES"]);
 drawing("remember_style", "push", []);
+// push, the body at the same indent (Python has no block here), pop; an empty body writes no pass
+define("keep_style", (b) => {
+  g.needs("funground");
+  if (g.headerOnly) return "f.push()\nf.pop()\n";
+  const body = g.statementToCode(b, "DO").replace(new RegExp(`^${g.INDENT}`, "gm"), "");
+  return line("f.push()") + body + line("f.pop()");
+});
 drawing("back_to_style", "pop", []);
 drawing("opacity", "opacity", ["N"]);
 drawing("circle", "circle", ["X", "Y", "D"]);

@@ -65,7 +65,7 @@ const python = (workspace) => generator.workspaceToCode(workspace);
 test("a name with a kit block has one: library functions and the values of f, never a method", () => {
   for (const [owner, name, block] of [["f", "circle", "circle"], ["f", "no_stroke", "no_outline"], ["f", "stroke_width", "outline_width"],
     ["f", "text_size", "text_size"], ["f", "text_align", "text_align"], ["f", "translate", "move_origin"], ["f", "rotate", "turn"],
-    ["f", "push", "remember_style"], ["f", "pop", "back_to_style"], ["f", "opacity", "opacity"], ["f", "ellipse", "ellipse"], ["f", "point", "dot"], ["f", "image", "draw_picture"], ["f", "key", "sketch_value"],
+    ["f", "push", "keep_style"], ["f", "pop", "back_to_style"], ["f", "opacity", "opacity"], ["f", "ellipse", "ellipse"], ["f", "point", "dot"], ["f", "image", "draw_picture"], ["f", "key", "sketch_value"],
     ["f", "width", "sketch_value"], ["sound", "melody", "sound_melody"], ["sound", "tone", "sound_tone"],
     ["sound", "microphone", "sound_microphone"], ["camera", "open", "camera_open"], ["ml", "pose", "ml_pose"],
     ["ml", "teach", "ml_teach"]]) {

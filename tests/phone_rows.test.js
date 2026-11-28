@@ -321,3 +321,18 @@ test("the error line: the block that wrote line 7 of the Python, or the last lin
     assert.equal(blockAtLine(workspace, 9999)?.type, typeOf("set"));         // past the end: the last line that has a block
   });
 });
+
+test("keep_style: the Blocks look has a body under its first line and a last line; the Code look has push, the body at the same depth, pop", () => {
+  const turn = { type: typeOf("turn"), inputs: { DEGREES: { shadow: { type: typeOf("number"), fields: { NUM: "45" } } } } };
+  const json = program([{ type: typeOf("keep_style"), inputs: { DO: { block: turn } } }]);
+  withWorkspace(json, (workspace) => {
+    assert.deepEqual(lines(workspace, "blocks"), ["remember style and position", "  turn 45 degrees", "then go back"]);
+    assert.deepEqual(lines(workspace, "code"), ["f.push()", "f.rotate(45)", "f.pop()"]);
+    sameAsGenerator(workspace, "keep_style");
+  });
+  withWorkspace(null, (workspace) => {
+    Blockly.serialization.blocks.append(toolboxBlock("keep_style"), workspace);
+    assert.deepEqual(lines(workspace, "code"), ["f.push()", "(empty)", "f.pop()"]);
+    assert.deepEqual(lines(workspace, "blocks"), ["remember style and position", "  (empty)", "then go back"]);
+  });
+});

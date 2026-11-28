@@ -10,6 +10,9 @@
 //   fields    the named fields: name (a typed Python name), var (a name chosen from the program's), text, number,
 //             code, params, dropdown, label (a name shown, not edited)
 //   body      the names of the statement inputs (the C-shaped part)
+//   flat      true = the body stands at the same indent as the block's own Python lines (keep_style); the phone's Code look does not
+//             indent it. tail: {scratch, python} is the label of the C's last line, tailLine its Python line
+//   toolbox   false = not offered in the toolbox (the block stays, for the converter)
 //   mutator   "items" | "args" | "if": the gear
 //   own       true = a call of a block the learner made: the name as a label, a count of slots, no gear
 //   order     true = the block carries the precedence of the Python it holds (extraState.order)
@@ -367,13 +370,20 @@ export const BLOCKS = [
       python: "f.text_align([ALIGN], [VALIGN])", line: "f.text_align(x, y)",
     }],
   },
-  // The canvas, moved, turned and kept (BF-18, BF-D-056). remember_style and back_to_style stay two statements, as push and pop are in
-  // Python (BF-Q-13 may ask for a C-shaped block later).
+  // The canvas, moved, turned and kept (BF-18, BF-D-056). keep_style is push and pop as one C-shaped block: its body stands at the
+  // same indent in Python, which has no block there. remember_style and back_to_style stay for a push or a pop with no partner in
+  // the same list; they are not in the toolbox (toolbox: false).
   { type: "move_origin", kind: "statement", cat: "canvas", call: "f.translate", scratch: "move origin by x {X} y {Y}", python: "f.translate({X}, {Y})", line: "f.translate(x, y)" },
   { type: "turn", kind: "statement", cat: "canvas", call: "f.rotate", scratch: "turn {DEGREES} degrees", python: "f.rotate({DEGREES})", line: "f.rotate(d)" },
-  { type: "remember_style", kind: "statement", cat: "canvas", call: "f.push", scratch: "remember style and position", python: "f.push()", line: "f.push()" },
+  // (remember_style comes first: where two blocks have a call, the later one is the name list's block, kit.js)
+  { type: "remember_style", kind: "statement", cat: "canvas", toolbox: false, call: "f.push", scratch: "remember style and position", python: "f.push()", line: "f.push()" },
   {
-    type: "back_to_style", kind: "statement", cat: "canvas", call: "f.pop",
+    type: "keep_style", kind: "statement", cat: "canvas", body: ["DO"], flat: true, call: "f.push",
+    scratch: "remember style and position", python: "f.push()", line: "f.push()",
+    tail: { scratch: "then go back", python: "f.pop()" }, tailLine: "f.pop()",
+  },
+  {
+    type: "back_to_style", kind: "statement", cat: "canvas", toolbox: false, call: "f.pop",
     scratch: "go back to remembered style and position", python: "f.pop()", line: "f.pop()",
   },
   { type: "opacity", kind: "statement", cat: "canvas", call: "f.opacity", scratch: "opacity {N}", python: "f.opacity({N})", line: "f.opacity(n)" },

@@ -37,13 +37,13 @@ OWN = frozenset({"def"})
 # (a `call` block would hide it).
 DRAWING = frozenset({"canvas_size", "background", "fill", "outline", "no_outline", "no_fill", "outline_width",
                      "circle", "rectangle", "line", "write", "text_size", "text_align",
-                     "ellipse", "dot", "draw_picture", "move_origin", "turn", "remember_style", "back_to_style", "opacity"})
+                     "ellipse", "dot", "draw_picture", "move_origin", "turn", "keep_style", "remember_style", "back_to_style", "opacity"})
 
 # The statement inputs of each block that has bodies (the `body` lists of editor/blocks/table.js; a test keeps the two
 # the same). An `if` has DO0, DO1 ... and ELSE (see `body_inputs`).
 BODIES = {
     "repeat": ("DO",), "count": ("DO",), "count_by": ("DO",), "for_each": ("DO",), "forever": ("DO",),
-    "while": ("DO",), "until": ("DO",), "def": ("DO",),
+    "while": ("DO",), "until": ("DO",), "def": ("DO",), "keep_style": ("DO",),
     "sketch_start": ("DO",), "sketch_frame": ("DO",), "key_pressed": ("DO",), "mouse_pressed": ("DO",),
 }
 _IF_BODY = re.compile(r"DO\d+|ELSE")
