@@ -105,4 +105,14 @@ export const SNIPPETS = [
   "import time\n\nx = time.time\n",
   "x = sound.something\n",
   "from funground import sound\n\nx = sound.something\n",
+  // a block with more than one Python form (BF-17): a colour as r, g, b (and a); a rectangle with a corner radius; text_align with two
+  // words; the canvas size with title=, fps=, margin= each once, in the order written
+  "import funground as f\n\nf.fill(255, 128, 0)\nf.fill(255, 128, 0, 200)\nf.background(10, 20, 30)\nf.background(10, 20, 30, 40)\nf.stroke(0, 0, 0)\nf.stroke(0, 0, 0, 128)\nf.show()\n",
+  "import funground as f\n\nr = 50\nf.fill(r, r * 2, 0)\nf.rect(10, 20, 100, 50)\nf.rect(10, 20, 100, 50, 8)\nf.rect(1, 2, 3, 4, r)\nf.show()\n",
+  "import funground as f\n\nf.text_align(\"left\")\nf.text_align(\"right\", \"top\")\nf.text_align(\"center\", \"center\")\nf.text_align(\"left\", \"baseline\")\nf.text_align(\"left\", \"bottom\")\nf.show()\n",
+  "import funground as f\n\nf.size(400, 300, title=\"Dots\")\nf.circle(1, 2, 3)\nf.show()\n",
+  "import funground as f\n\nf.size(400, 300, fps=30)\nf.size(400, 300, margin=20)\nf.size(400, 300, fps=30, title=\"Dots\")\nf.size(400, 300, margin=2, fps=24, title=\"A\")\nf.show()\n",
+  // ... and the shapes left out stay call blocks: another count or word, a keyword the block has none for, a starred argument, a repeat
+  "import funground as f\n\nf.rect(1, 2, 3, 4, 5, 6, 7, 8)\nf.size(400, 300, landscape=True)\nf.size(400)\nf.size(400, 300, title=\"A\", landscape=True)\nf.fill(1, 2)\nf.fill(*rgb)\nf.size(*xy, fps=30)\nf.text_align(\"left\", \"top\", \"x\")\nf.text_align(\"justify\", \"top\")\nf.text_align(\"left\", \"middle\")\nf.show()\n",
+  "import funground as f\n\nf.fill(1, 2, 3, 4, 5)\nf.fill(r=1, g=2, b=3)\nf.size(400, 300, **options)\nf.size(w, h=300, fps=30)\nf.rect(1, 2, 3, 4, radius=5)\nf.show()\n",
 ];

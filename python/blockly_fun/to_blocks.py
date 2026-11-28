@@ -42,23 +42,36 @@ IMPORT_ORDER = ("math", "random", "time")
 LIBRARIES = ("camera", "ml", "sangeet", "sound")
 
 # Phase C+ (BF-D-022): funground's drawing kit, for a program that starts with `import funground as f`.
-# (method, number of arguments) -> (block, its slots in order)
+# (method, number of arguments) -> (block, form, its slots in order). `form` is the id of one of the block's further forms
+# (editor/blocks/table.js `forms`: BF-17), None for its first. This is the converter's copy of the shapes table.js has; a test
+# (test_the_drawing_shapes_are_the_ones_of_the_blocks_table) keeps the two the same.
 _DRAWING = {
-    ("size", 2): ("canvas_size", ("W", "H")),
-    ("background", 1): ("background", ("COLOR",)),
-    ("fill", 1): ("fill", ("COLOR",)),
-    ("stroke", 1): ("outline", ("COLOR",)),
-    ("circle", 3): ("circle", ("X", "Y", "D")),
-    ("rect", 4): ("rectangle", ("X", "Y", "W", "H")),
-    ("line", 4): ("line", ("X1", "Y1", "X2", "Y2")),
-    ("text", 3): ("write", ("TEXT", "X", "Y")),
-    # part 2 (BF-D-033); text_align has a dropdown, not a slot (_TEXT_ALIGN)
-    ("no_stroke", 0): ("no_outline", ()),
-    ("no_fill", 0): ("no_fill", ()),
-    ("stroke_width", 1): ("outline_width", ("N",)),
-    ("text_size", 1): ("text_size", ("N",)),
+    ("size", 2): ("canvas_size", None, ("W", "H")),
+    ("background", 1): ("background", None, ("COLOR",)),
+    ("background", 3): ("background", "rgb", ("R", "G", "B")),
+    ("background", 4): ("background", "rgba", ("R", "G", "B", "A")),
+    ("fill", 1): ("fill", None, ("COLOR",)),
+    ("fill", 3): ("fill", "rgb", ("R", "G", "B")),
+    ("fill", 4): ("fill", "rgba", ("R", "G", "B", "A")),
+    ("stroke", 1): ("outline", None, ("COLOR",)),
+    ("stroke", 3): ("outline", "rgb", ("R", "G", "B")),
+    ("stroke", 4): ("outline", "rgba", ("R", "G", "B", "A")),
+    ("circle", 3): ("circle", None, ("X", "Y", "D")),
+    ("rect", 4): ("rectangle", None, ("X", "Y", "W", "H")),
+    ("rect", 5): ("rectangle", "corners", ("X", "Y", "W", "H", "R")),
+    ("line", 4): ("line", None, ("X1", "Y1", "X2", "Y2")),
+    ("text", 3): ("write", None, ("TEXT", "X", "Y")),
+    # part 2 (BF-D-033); text_align has dropdowns, not slots (_TEXT_ALIGN, _TEXT_VALIGN)
+    ("no_stroke", 0): ("no_outline", None, ()),
+    ("no_fill", 0): ("no_fill", None, ()),
+    ("stroke_width", 1): ("outline_width", None, ("N",)),
+    ("text_size", 1): ("text_size", None, ("N",)),
 }
-_TEXT_ALIGN = ("left", "center", "right")   # f.text_align("left"); any other argument stays a call block
+_TEXT_ALIGN = ("left", "center", "right")   # f.text_align("left"); any other first argument stays a call block
+_TEXT_VALIGN = ("top", "center", "baseline", "bottom")   # f.text_align("left", "top"): the form that has a second dropdown
+# f.size(w, h, title=..., fps=..., margin=...): the keywords the block takes, each once, kept in the order written (the
+# table's `options`, as the slot each fills). Any other keyword (landscape=) leaves the call a call block.
+_SIZE_OPTIONS = {"title": "TITLE", "fps": "FPS", "margin": "MARGIN"}
 _SKETCH_VALUES = ("mouse_x", "mouse_y", "width", "height", "frame_count", "key")
 # def name -> hat. The sketch's two (BF-D-022) and the events' (BF-D-034).
 _HATS = {"setup": "sketch_start", "draw": "sketch_frame", "key_pressed": "key_pressed", "mouse_pressed": "mouse_pressed"}
@@ -107,7 +120,7 @@ def _is_header(blocks: list[dict]) -> bool:
 
 _TOP_BLOCKS = {PREFIX + "def", *(PREFIX + kind for kind in _HATS.values())}   # each a stack of its own (BF-D-013)
 # The blocks that need `import funground as f` (the sound, camera and ml blocks need their own library's import instead)
-_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _ in _DRAWING.values()), "text_align", "sketch_value")}
+_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _, _ in _DRAWING.values()), "text_align", "sketch_value")}
 
 # The names a "Python code" block's text uses, as the generator reads them (python.js sharedNames): comments and
 # strings left out, and a name after a dot is an attribute, not a name.
@@ -813,6 +826,8 @@ class _Converter:
         if not isinstance(call, ast.Call) or self._awkward_call(call):
             return None
         func, args, positional_only = call.func, call.args, not call.keywords
+        if (size := self._canvas_size_with_options(call)) is not None:
+            return size
         if isinstance(func, ast.Name):
             if func.id == "print" and positional_only:
                 return self._items("say", args)
@@ -822,13 +837,16 @@ class _Converter:
         if (self.funground and positional_only and isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
                 and func.value.id == "f"):
             if (func.attr, len(args)) in _DRAWING:
-                kind, slots = _DRAWING[func.attr, len(args)]
+                kind, form, slots = _DRAWING[func.attr, len(args)]
                 self.needs.add("funground")
-                return _block(kind, inputs=self._inputs(**dict(zip(slots, args))))
-            if (func.attr == "text_align" and len(args) == 1 and isinstance(args[0], ast.Constant)
-                    and args[0].value in _TEXT_ALIGN):
-                self.needs.add("funground")
-                return _block("text_align", fields={"ALIGN": args[0].value})
+                return _block(kind, extra={"form": form} if form else None, inputs=self._inputs(**dict(zip(slots, args))))
+            if func.attr == "text_align" and len(args) in (1, 2) and all(isinstance(a, ast.Constant) for a in args):
+                first, *second = (a.value for a in args)
+                if first in _TEXT_ALIGN and all(word in _TEXT_VALIGN for word in second):
+                    self.needs.add("funground")
+                    if second:
+                        return _block("text_align", extra={"form": "vertical"}, fields={"ALIGN": first, "VALIGN": second[0]})
+                    return _block("text_align", fields={"ALIGN": first})
         if (library := self._library_block(call, statement=True)) is not None:
             return library
         if isinstance(func, ast.Attribute) and positional_only and len(args) == 1:
@@ -916,6 +934,21 @@ class _Converter:
         return {name: {"block": _chain(blocks)}}
 
     # -- calls ---------------------------------------------------------------------------------------------------
+
+    def _canvas_size_with_options(self, call: ast.Call) -> dict | None:
+        """`f.size(w, h, title=..., fps=..., margin=...)`: the canvas size block with the keywords it has, in the order
+        written. Not when a keyword is another word, is given twice (Python refuses that anyway) or is `**`, or the call has
+        no keyword (the table of shapes, _DRAWING, has that one) or not two positional arguments."""
+        func = call.func
+        if not (self.funground and call.keywords and len(call.args) == 2 and isinstance(func, ast.Attribute)
+                and func.attr == "size" and isinstance(func.value, ast.Name) and func.value.id == "f"):
+            return None
+        names = [k.arg for k in call.keywords]
+        if any(name not in _SIZE_OPTIONS for name in names) or len(set(names)) != len(names):
+            return None
+        self.needs.add("funground")
+        slots = {"W": call.args[0], "H": call.args[1], **{_SIZE_OPTIONS[k.arg]: k.value for k in call.keywords}}
+        return _block("canvas_size", extra={"options": names}, inputs=self._inputs(**slots))
 
     def _awkward_call(self, call: ast.Call) -> bool:
         """`f(*a)`, `f(**k)` and `sum(x for x in xs)` have no block (the last because it shares its brackets)."""

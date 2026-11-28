@@ -22,6 +22,7 @@
 import * as Blockly from "blockly";
 import { BY_TYPE, PREFIX } from "../blocks/table.js";
 import { FieldName } from "../blocks/register.js";
+import { hasShapes, wordsOf } from "../blocks/forms.js";
 import { FieldCatalogueName } from "../catalogue/field.js";
 import { generator, headerLines } from "../generator/python.js";
 import { previewOf } from "../fold.js";
@@ -183,7 +184,8 @@ function codeLines(block, def) {
   const body = block.inputList.find((i) => i.type === STATEMENT) ?? null;
   // `for i in range(10)`: a "count" with no start is written without one (the converter makes it so)
   const noStart = def.type === "count" && !block.getInputTargetBlock("A");
-  const template = noStart ? "for [VAR] in range({B})" : def.python;
+  // a block with forms or options shows the Python of the shape it has now (BF-17)
+  const template = noStart ? "for [VAR] in range({B})" : hasShapes(def) ? wordsOf(def, block.bfState, "python") : def.python;
   const parts = typeof template === "string" ? templateParts(block, template) : listLine(block, template);
   if (body) parts.push(word(":"));
   return [{ parts, body }];

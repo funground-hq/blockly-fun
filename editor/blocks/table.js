@@ -18,6 +18,12 @@
 //   call      the call of funground's that a kit block stands for, "owner.name" ("f.circle", "sound.melody"). The name
 //             list marks that row "has its own block", and choosing it puts the block in (catalogue/kit.js, BF-6)
 //   property  true = an attribute read, `object.name`: the name list offers the object's properties (BF-D-037)
+//   forms     more shapes of the same block (BF-17): [{id, label, scratch, python, line}]. The row's own scratch/python/line
+//             are its first form; each entry is a further one, chosen in the block's extraState ({form: id}, none for the first).
+//             The button (phone) and the context-menu entry (desktop) are worded by `label`; the first form's is `formLabel`.
+//             The slots a form adds start with the numbers of FORM_DEFAULTS. The converter (to_blocks.py) and the generator read these shapes.
+//   options   keyword arguments a call may add after its slots, each at most once, kept in the order written (BF-17):
+//             [{kw, slot, scratch}]; the block's extraState is {options: [kw, ...]} in that order.
 //
 // Label tokens: {NAME} is a value input, [NAME] is a field. In a line, [NAME] is replaced by the field's value
 // and the letters A, B, N, S, x, L stand for the slots.
@@ -110,6 +116,22 @@ const CODE = {
   scratch: "Python code: [TEXT]",
   python: "Python code: [TEXT]",
 };
+
+// A colour is one value (a name, "#ff8800") or its red, green and blue, with an alpha too (BF-17). `words` opens the
+// scratch label, `method` is funground's call (f.fill, f.stroke, f.background).
+const colourForms = (words, method) => ({
+  formLabel: "colour",
+  forms: [
+    {
+      id: "rgb", label: "red green blue", scratch: `${words} red {R} green {G} blue {B}`,
+      python: `f.${method}({R}, {G}, {B})`, line: `f.${method}(r, g, b)`,
+    },
+    {
+      id: "rgba", label: "red green blue alpha", scratch: `${words} red {R} green {G} blue {B} alpha {A}`,
+      python: `f.${method}({R}, {G}, {B}, {A})`, line: `f.${method}(r, g, b, a)`,
+    },
+  ],
+});
 
 export const BLOCKS = [
   // Saying and asking
@@ -268,10 +290,17 @@ export const BLOCKS = [
     type: "sketch_frame", kind: "statement", top: true, hat: true, cat: "events", body: ["DO"],
     scratch: "every frame", python: "def draw()", line: "def draw():",
   },
-  { type: "canvas_size", kind: "statement", cat: "canvas", scratch: "canvas size {W} by {H}", call: "f.size", python: "f.size({W}, {H})", line: "f.size(W, H)" },
-  { type: "background", kind: "statement", cat: "canvas", scratch: "background {COLOR}", call: "f.background", python: "f.background({COLOR})", line: "f.background(x)" },
-  { type: "fill", kind: "statement", cat: "canvas", scratch: "fill colour {COLOR}", call: "f.fill", python: "f.fill({COLOR})", line: "f.fill(x)" },
-  { type: "outline", kind: "statement", cat: "canvas", scratch: "outline colour {COLOR}", call: "f.stroke", python: "f.stroke({COLOR})", line: "f.stroke(x)" },
+  {
+    type: "canvas_size", kind: "statement", cat: "canvas", scratch: "canvas size {W} by {H}", call: "f.size", python: "f.size({W}, {H})", line: "f.size(W, H)",
+    options: [
+      { kw: "title", slot: "TITLE", scratch: "title {TITLE}" },
+      { kw: "fps", slot: "FPS", scratch: "frames per second {FPS}" },
+      { kw: "margin", slot: "MARGIN", scratch: "margin {MARGIN}" },
+    ],
+  },
+  { type: "background", kind: "statement", cat: "canvas", scratch: "background {COLOR}", call: "f.background", python: "f.background({COLOR})", line: "f.background(x)", ...colourForms("background", "background") },
+  { type: "fill", kind: "statement", cat: "canvas", scratch: "fill colour {COLOR}", call: "f.fill", python: "f.fill({COLOR})", line: "f.fill(x)", ...colourForms("fill colour", "fill") },
+  { type: "outline", kind: "statement", cat: "canvas", scratch: "outline colour {COLOR}", call: "f.stroke", python: "f.stroke({COLOR})", line: "f.stroke(x)", ...colourForms("outline colour", "stroke") },
   {
     type: "circle", kind: "statement", cat: "shapes",
     scratch: "circle at x {X} y {Y} size {D}", call: "f.circle", python: "f.circle({X}, {Y}, {D})", line: "f.circle(x, y, d)",
@@ -279,6 +308,11 @@ export const BLOCKS = [
   {
     type: "rectangle", kind: "statement", cat: "shapes",
     scratch: "rectangle at x {X} y {Y} width {W} height {H}", call: "f.rect", python: "f.rect({X}, {Y}, {W}, {H})", line: "f.rect(x, y, w, h)",
+    formLabel: "square corners",
+    forms: [{
+      id: "corners", label: "round corners", scratch: "rectangle at x {X} y {Y} width {W} height {H} corners {R}",
+      python: "f.rect({X}, {Y}, {W}, {H}, {R})", line: "f.rect(x, y, w, h, r)",
+    }],
   },
   {
     type: "line", kind: "statement", cat: "shapes",
@@ -297,15 +331,26 @@ export const BLOCKS = [
   },
   { type: "text_size", kind: "statement", cat: "shapes", call: "f.text_size", scratch: "text size {N}", python: "f.text_size({N})", line: "f.text_size(N)" },
   {
-    // a dropdown of the three words; text_align with any other argument, or vertical=, stays a call block
+    // a dropdown of the three words, and in the second form a second dropdown (VALIGN, funground's own default "top");
+    // text_align with any other argument, or vertical=, stays a call block
     type: "text_align", kind: "statement", cat: "shapes", call: "f.text_align",
     fields: {
       ALIGN: {
         kind: "dropdown", default: "center",
         options: [opt("left", "left", "\"left\""), opt("center", "center", "\"center\""), opt("right", "right", "\"right\"")],
       },
+      VALIGN: {
+        kind: "dropdown", default: "top",
+        options: [opt("top", "top", "\"top\""), opt("center", "center", "\"center\""), opt("baseline", "baseline", "\"baseline\""),
+          opt("bottom", "bottom", "\"bottom\"")],
+      },
     },
     scratch: "line up text [ALIGN]", python: "f.text_align([ALIGN])", line: "f.text_align(x)",
+    formLabel: "side to side only",
+    forms: [{
+      id: "vertical", label: "up and down", scratch: "line up text [ALIGN] [VALIGN]",
+      python: "f.text_align([ALIGN], [VALIGN])", line: "f.text_align(x, y)",
+    }],
   },
   {
     type: "sketch_value", kind: "value", cat: "canvas",
@@ -453,6 +498,16 @@ export const DEFAULTS = {
   method: { OBJ: name("x") },
   method_value: { OBJ: name("x") },
   attribute: { OBJ: name("x") },
+};
+
+// What the slots of a further form (or of an option) start with when the block changes to it: by block, then form id or
+// option keyword. Loading JSON adds none (the JSON gives the children). The first form's slots are DEFAULTS.
+export const FORM_DEFAULTS = {
+  fill: { rgb: { R: number(0), G: number(0), B: number(0) }, rgba: { R: number(0), G: number(0), B: number(0), A: number(255) } },
+  background: { rgb: { R: number(0), G: number(0), B: number(0) }, rgba: { R: number(0), G: number(0), B: number(0), A: number(255) } },
+  outline: { rgb: { R: number(0), G: number(0), B: number(0) }, rgba: { R: number(0), G: number(0), B: number(0), A: number(255) } },
+  rectangle: { corners: { R: number(0) } },
+  canvas_size: { title: { TITLE: text("") }, fps: { FPS: number(60) }, margin: { MARGIN: number(0) } },
 };
 
 // What a slot added in the gear gets (loading JSON adds none: the JSON gives the children). An else-if gets the

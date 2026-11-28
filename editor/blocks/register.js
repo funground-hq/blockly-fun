@@ -19,6 +19,7 @@ import { defaultFor } from "../catalogue/slots.js";
 import { kitFits, kitFor, slotNames } from "../catalogue/kit.js";
 import { FieldText } from "./finish.js";
 import { foldFields } from "../fold.js";
+import { hasShapes, lineOf, shapeChoices, slotsOfShape, startOf, wordsOf } from "./forms.js";
 
 export { PREFIX };
 export const typeOf = (id) => PREFIX + id;
@@ -295,7 +296,9 @@ function layout(block, def, settings, state) {
   // value blocks have no line (the parent's line shows their code); Python words are the Python already
   rows.showLines = settings.pythonLine && settings.words === "scratch" && def.kind === "statement";
   // with the catalogue a call block may word its head differently ("f . text align")
-  const words = (settings.catalogue && def.catalogue?.[settings.words]) || def[settings.words];
+  let words = (settings.catalogue && def.catalogue?.[settings.words]) || def[settings.words];
+  // a block with forms or options words the shape it has now (BF-17: forms.js)
+  if (hasShapes(def)) words = wordsOf(def, state, settings.words);
 
   if (def.mutator === "if") {
     for (let i = 0; i <= state.elifs; i++) {
@@ -340,7 +343,7 @@ function layout(block, def, settings, state) {
     rows.tokens(words);
     rows.end();
   }
-  addLine(block, rows, def.line, 0);
+  addLine(block, rows, hasShapes(def) ? lineOf(def, state) : def.line, 0);
   for (const name of def.body || []) block.appendStatementInput(name);
 }
 
@@ -579,6 +582,9 @@ function newSlots(def) {
 
 function offerStatementMenu(block, options) {
   const rendered = !!block.workspace.rendered;
+  for (const choice of block.bfShapes?.() ?? []) {
+    options.push({ text: choice.menu, enabled: choice.enabled, callback: () => block.bfSetShape(choice.state) });
+  }
   const change = (fn) => {
     const before = JSON.stringify(block.saveExtraState() ?? {});
     fn();
@@ -606,6 +612,23 @@ function offerStatementMenu(block, options) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Blocks
+
+/** The state of a block with forms or options, from a saved one or a chosen one: only what is not the first form is kept. */
+function shapeState(state) {
+  if (state?.form) return { form: state.form };
+  if (state?.options?.length) return { options: [...state.options] };
+  return null;
+}
+
+/** The slots of the shape a block just took that hold no block start with what the form gives (loading JSON adds none). */
+function fillNewShapeSlots(block, def) {
+  for (const slot of slotsOfShape(def, block.bfState)) {
+    const input = block.getInput(slot);
+    const start = startOf(def, block.bfState, slot);
+    if (!input?.connection || input.connection.isConnected() || !start) continue;
+    input.connection.setShadowState(shadowOf(start).shadow);
+  }
+}
 
 function initialState(def) {
   if (def.mutator === "items") return { items: def.type === "say" ? 1 : 2 };
@@ -661,6 +684,7 @@ function definition(def, settings) {
       this.bfData.trailing = !!state.trailing;
       this.bfOrder = def.order ? state.order : undefined;
       if (def.own) rebuild(this, def, settings, { args: state.args ?? 0 });
+      if (hasShapes(def)) rebuild(this, def, settings, shapeState(state));
       if (def.mutator) {
         const fresh = def.mutator === "items" ? { items: state.items ?? 1 }
           : def.mutator === "args" ? { args: state.args ?? [] }
@@ -705,6 +729,26 @@ function definition(def, settings) {
       recompose(this, def, settings, parts);
       const after = JSON.stringify(this.saveExtraState() ?? {});
       if (before !== after) Blockly.Events.fire(new Blockly.Events.BlockChange(this, "mutation", null, before, after));
+    },
+
+    // The other shapes of a block with forms or options (BF-17), as the phone offers them in the gear: a change that would drop
+    // a slot with work in it is there, but off. One change is one BlockChange event, so one step to undo.
+    bfShapes() {
+      return hasShapes(def) ? shapeChoices(this) : [];
+    },
+
+    bfSetShape(next) {
+      const before = JSON.stringify(this.saveExtraState() ?? {});
+      const wasGroup = Blockly.Events.getGroup();
+      if (!wasGroup) Blockly.Events.setGroup(true);       // the blocks of the dropped slots go in the same step
+      try {
+        rebuild(this, def, settings, shapeState(next));
+        fillNewShapeSlots(this, def);
+        const after = JSON.stringify(this.saveExtraState() ?? {});
+        if (before !== after) Blockly.Events.fire(new Blockly.Events.BlockChange(this, "mutation", null, before, after));
+      } finally {
+        if (!wasGroup) Blockly.Events.setGroup(false);
+      }
     },
 
     customContextMenu: isStatement ? function (options) { offerStatementMenu(this, options); } : undefined,
