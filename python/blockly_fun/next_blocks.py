@@ -2,7 +2,12 @@
 
 A *statement event* is a statement standing in a program: its type, where it stands (`parent`: `"<type>.<INPUT>"` for a
 body, `"TOP"` at the top level) and the one and two statements before it in the same sequence (`"^"` when there is none).
-The table counts, at six levels of context, which type follows. The phone's add list orders its rows by it
+Each event also has a `mode` and a `scope`, both by reading order (the top sequence, each statement followed by its
+bodies): `mode` is "sketch" inside a hat or after one, "script" after a drawing statement with no hat, else "unknown";
+`scope` is the outermost hat or `def` the statement stands in, else "TOP".
+The table counts, at eleven levels of context, which type follows: L0 to L5, M1, M3, M5 (with the mode) and S3, S5 (with
+the scope). The five were added without a new VERSION: a reader takes only the levels it knows and skips a level the
+table lacks. The phone's add list orders its rows by the table
 (editor/phone/guess.js reads the table and works out the same context from the live blocks: the two must agree).
 
     python -m blockly_fun.next_blocks OUT.json FILE_OR_DIR...
@@ -23,7 +28,15 @@ from .to_blocks import PREFIX, convert
 
 FORMAT = "blockly-fun next-blocks"
 VERSION = 1
-WEIGHTS = {"L0": 1, "L1": 2, "L2": 4, "L3": 8, "L4": 8, "L5": 16}
+WEIGHTS = {"L0": 1, "L1": 2, "L2": 4, "L3": 8, "L4": 8, "L5": 16, "M1": 2, "M3": 8, "M5": 16, "S3": 8, "S5": 16}
+
+# Hats (`hat: true` in editor/blocks/table.js) and the own stack (`def`).
+HATS = frozenset({"sketch_start", "sketch_frame", "key_pressed", "mouse_pressed"})
+OWN = frozenset({"def"})
+# The canvas and shape statements: drawn with no hat, they mean a script. `show` is absent: it has no block of its own
+# (a `call` block would hide it).
+DRAWING = frozenset({"canvas_size", "background", "fill", "outline", "no_outline", "no_fill", "outline_width",
+                     "circle", "rectangle", "line", "write", "text_size", "text_align"})
 
 # The statement inputs of each block that has bodies (the `body` lists of editor/blocks/table.js; a test keeps the two
 # the same). An `if` has DO0, DO1 ... and ELSE (see `body_inputs`).
@@ -51,20 +64,40 @@ def _event(kind: str, parent: str, p1: str, p2: str) -> dict:
     return {"type": kind, "parent": parent, "p1": p1, "p2": p2}
 
 
-def _stack(first: dict | None, parent: str, out: list[dict]) -> None:
+class _Reading:
+    """What the reading order has met so far: a hat, a drawing statement outside every hat."""
+
+    def __init__(self) -> None:
+        self.hat = False
+        self.draw = False
+
+    def event(self, kind: str, parent: str, p1: str, p2: str, scope: str, in_hat: bool) -> dict:
+        if in_hat or self.hat:
+            mode = "sketch"
+        else:
+            mode = "script" if self.draw else "unknown"
+        if kind in HATS:
+            self.hat = True
+        if kind in DRAWING and not self.hat and not in_hat:
+            self.draw = True
+        return {**_event(kind, parent, p1, p2), "mode": mode, "scope": scope}
+
+
+def _stack(first: dict | None, parent: str, scope: str, in_hat: bool, reading: _Reading, out: list[dict]) -> None:
     p1 = p2 = "^"
     block = first
     while block:
         kind = strip(block["type"])
-        out.append(_event(kind, parent, p1, p2))
-        _bodies(block, kind, out)
+        out.append(reading.event(kind, parent, p1, p2, scope, in_hat))
+        _bodies(block, kind, scope, in_hat, reading, out)
         p2, p1 = p1, kind
         block = block.get("next", {}).get("block")
 
 
-def _bodies(block: dict, kind: str, out: list[dict]) -> None:
+def _bodies(block: dict, kind: str, scope: str, in_hat: bool, reading: _Reading, out: list[dict]) -> None:
+    inner = scope if scope != "TOP" else (kind if kind in HATS | OWN else "TOP")   # the outermost hat or def
     for name in body_inputs(kind, block):
-        _stack(block["inputs"][name].get("block"), f"{kind}.{name}", out)
+        _stack(block["inputs"][name].get("block"), f"{kind}.{name}", inner, in_hat or kind in HATS, reading, out)
 
 
 def top_sequence(workspace: dict) -> list[dict]:
@@ -85,11 +118,12 @@ def statement_events(workspace: dict) -> list[dict]:
     """Every statement of a workspace (Blockly's JSON), as an event, the top level first in program order, each statement
     followed by what is inside it."""
     out: list[dict] = []
+    reading = _Reading()
     p1 = p2 = "^"
     for block in top_sequence(workspace):
         kind = strip(block["type"])
-        out.append(_event(kind, "TOP", p1, p2))
-        _bodies(block, kind, out)
+        out.append(reading.event(kind, "TOP", p1, p2, "TOP", False))
+        _bodies(block, kind, "TOP", False, reading, out)
         p2, p1 = p1, kind
     return out
 
@@ -101,11 +135,16 @@ _LEVELS = {
     "L3": lambda e: f"{e['parent']}|{e['p1']}",
     "L4": lambda e: f"{e['p1']}|{e['p2']}",
     "L5": lambda e: f"{e['parent']}|{e['p1']}|{e['p2']}",
+    "M1": lambda e: f"{e['mode']}|{e['parent']}",
+    "M3": lambda e: f"{e['mode']}|{e['parent']}|{e['p1']}",
+    "M5": lambda e: f"{e['mode']}|{e['parent']}|{e['p1']}|{e['p2']}",
+    "S3": lambda e: f"{e['scope']}|{e['parent']}|{e['p1']}",
+    "S5": lambda e: f"{e['scope']}|{e['parent']}|{e['p1']}|{e['p2']}",
 }
 
 
 def build_table(workspaces: Iterable[dict], min_count: int = 2) -> dict:
-    """Counts of what follows each context, at levels L0 to L5. Counts below `min_count` are dropped (L0 keeps all)."""
+    """Counts of what follows each context, at every level of `_LEVELS`. Counts below `min_count` are dropped (L0 keeps all)."""
     counts: dict[str, dict[str, Counter]] = {level: {} for level in _LEVELS}
     for workspace in workspaces:
         for event in statement_events(workspace):

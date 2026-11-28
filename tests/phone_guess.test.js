@@ -37,6 +37,7 @@ function withWorkspace(json, fn) {
 }
 
 const STATEMENT = Blockly.inputs.inputTypes.STATEMENT;
+const place = ({ parent, p1, p2 }) => ({ parent, p1, p2 });
 
 /** The statements of a workspace in the order the Python lists their events: the top level, each statement followed by what is in it. */
 function liveStatements(workspace) {
@@ -70,18 +71,21 @@ for (const [name, { workspace: json, events }] of Object.entries(PROGRAMS)) {
         if (block.nextConnection) {
           // a block added just after this one is the event with this block as p1 and its own p1 as p2
           const here = contextAt(workspace, { kind: "below", block });
-          assert.deepEqual(here, { parent: e.parent, p1: e.type, p2: e.p1 }, `below ${e.type} (${i})`);
+          assert.deepEqual(place(here), { parent: e.parent, p1: e.type, p2: e.p1 }, `below ${e.type} (${i})`);
+          assert.equal(here.scope, e.scope, `the scope below ${e.type} (${i}) is the scope of ${e.type}`);
           // and when a statement follows, that statement's event is the same context
           const after = block.getNextBlock();
           if (after) {
             const next = events[statements.indexOf(after)];
-            assert.deepEqual({ parent: next.parent, p1: next.p1, p2: next.p2 }, here, `the statement after ${e.type} (${i})`);
+            assert.deepEqual(next, { ...next, ...here }, `the statement after ${e.type} (${i}): place, mode and scope`);
           }
         }
         // the first statement of a body: a block added inside is the event with nothing before it
         const above = block.previousConnection?.targetConnection;
         if (e.parent !== "TOP" && above && above.getSourceBlock().nextConnection !== above) {
-          assert.deepEqual(contextAt(workspace, { kind: "inside", conn: above }), { parent: e.parent, p1: "^", p2: "^" }, `inside ${e.parent}`);
+          const first = contextAt(workspace, { kind: "inside", conn: above });
+          assert.deepEqual(place(first), { parent: e.parent, p1: "^", p2: "^" }, `inside ${e.parent}`);
+          assert.deepEqual([first.mode, first.scope], [e.mode, e.scope], `the mode and scope inside ${e.parent}`);
           assert.equal(e.p1, "^");
         }
       });
@@ -90,7 +94,7 @@ for (const [name, { workspace: json, events }] of Object.entries(PROGRAMS)) {
 
   test(`the end of the sketch in ${name} is where the block lands`, () => {
     withWorkspace(json, (workspace) => {
-      const got = contextAt(workspace, { kind: "end" });
+      const got = place(contextAt(workspace, { kind: "end" }));
       if (events.some((e) => e.type === "sketch_frame")) {
         const last = events.filter((e) => e.parent === "sketch_frame.DO").at(-1);
         // a last statement nothing can follow (a `break`) sends the block to the foot, the top level
@@ -108,8 +112,67 @@ test("a docstring stands outside the top level's sequence", () => {
   const doc = { type: "bf_code", fields: { TEXT: '"""Title."""' }, x: 0, y: 0, next: { block: { type: "bf_set", fields: { VAR: "a" } } } };
   withWorkspace({ blocks: { languageVersion: 0, blocks: [doc] } }, (workspace) => {
     assert.deepEqual(topSequence(workspace).map((b) => b.type), ["bf_set"]);
-    assert.deepEqual(contextAt(workspace, { kind: "end" }), { parent: "TOP", p1: "set", p2: "^" });
+    assert.deepEqual(contextAt(workspace, { kind: "end" }), { parent: "TOP", p1: "set", p2: "^", mode: "unknown", scope: "TOP" });
   });
+});
+
+// Mode and scope of a place, by hand (the parity tests above cover the programs).
+const modeScope = (workspace, where) => {
+  const c = contextAt(workspace, where);
+  return [c.mode, c.scope];
+};
+const find = (workspace, type, nth = 0) => workspace.getBlocksByType(typeOf(type), true)[nth];
+
+test("an empty workspace is unknown mode, in no scope", () => {
+  withWorkspace({ blocks: { languageVersion: 0, blocks: [] } }, (workspace) => {
+    assert.deepEqual(modeScope(workspace, { kind: "end" }), ["unknown", "TOP"]);
+  });
+});
+
+test("after a drawing statement at the top level it is a script; after a hat, a sketch with no scope", () => {
+  const circle = { type: "bf_circle", x: 0, y: 0 };
+  withWorkspace({ blocks: { languageVersion: 0, blocks: [circle] } }, (workspace) => {
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "circle") }), ["script", "TOP"]);
+    assert.deepEqual(modeScope(workspace, { kind: "end" }), ["script", "TOP"]);
+  });
+  // a hat has no next connection: a stack placed after it (by y) is after the hat at the top level
+  const blocks = [{ type: "bf_sketch_start", x: 0, y: 0 }, { type: "bf_circle", x: 0, y: 100 }];
+  withWorkspace({ blocks: { languageVersion: 0, blocks } }, (workspace) => {
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "circle") }), ["sketch", "TOP"]);
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "sketch_start") }), ["sketch", "sketch_start"], "below a hat is inside it");
+  });
+});
+
+test("inside a hat the place is a sketch in the scope of the hat; inside a repeat in a def, the scope is the def", () => {
+  withWorkspace(program([s.sketchFrame([s.set("a", n(0)), s.circle(n(1), n(2), n(3))])]), (workspace) => {
+    const frame = find(workspace, "sketch_frame");
+    assert.deepEqual(modeScope(workspace, { kind: "inside", conn: frame.getInput("DO").connection }), ["sketch", "sketch_frame"]);
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "circle") }), ["sketch", "sketch_frame"]);
+  });
+  const repeat = { type: "bf_repeat", inputs: { DO: { block: { type: "bf_set", fields: { VAR: "a" } } } } };
+  const def = { type: "bf_def", x: 0, y: 0, fields: { NAME: "f" }, inputs: { DO: { block: repeat } } };
+  withWorkspace({ blocks: { languageVersion: 0, blocks: [def] } }, (workspace) => {
+    assert.deepEqual(modeScope(workspace, { kind: "inside", conn: find(workspace, "repeat").getInput("DO").connection }), ["unknown", "def"]);
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "set") }), ["unknown", "def"]);
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "repeat") }), ["unknown", "def"]);
+  });
+});
+
+test("a repeat at the top level is no scope; a drawing statement in it makes what follows a script", () => {
+  const repeat = { type: "bf_repeat", x: 0, y: 0, inputs: { DO: { block: { type: "bf_circle" } } } };
+  withWorkspace({ blocks: { languageVersion: 0, blocks: [repeat] } }, (workspace) => {
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "circle") }), ["script", "TOP"]);
+    assert.deepEqual(modeScope(workspace, { kind: "below", block: find(workspace, "repeat") }), ["script", "TOP"]);
+  });
+});
+
+test("levels M and S read the mode and the scope; a context without them skips those levels", () => {
+  const table = { ...TABLE, counts: { M1: { "sketch|TOP": { circle: 2 } }, S3: { "def|TOP|^": { line: 2 } } } };
+  const given = rows("line", "circle", "say");
+  assert.deepEqual(types(orderRows(given, table, { parent: "TOP", p1: "^", p2: "^", mode: "sketch", scope: "TOP" })), ["circle", "line", "say"]);
+  assert.deepEqual(types(orderRows(given, table, { parent: "TOP", p1: "^", p2: "^", mode: "unknown", scope: "def" })), ["line", "circle", "say"]);
+  assert.deepEqual(types(orderRows(given, table, { parent: "TOP", p1: "^", p2: "^" })), ["line", "circle", "say"]);
+  assert.deepEqual(types(orderRows(given, { ...TABLE, counts: { L0: TABLE.counts.L0 } }, { parent: "TOP", p1: "^", p2: "^", mode: "sketch", scope: "def" })), ["say", "line", "circle"], "a table with only older levels");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
