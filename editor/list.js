@@ -24,6 +24,7 @@ import { choicesOf, isColourSlot } from "./editors/slots.js";
 import { ActionBar } from "./phone/bar.js";
 import { applyGear, gearFor } from "./phone/gear.js";
 import { labelOf, openBlockList, rowsFor } from "./phone/blocklist.js";
+import { checkTable, contextAt, orderRows } from "./phone/guess.js";
 import { blockAtLine } from "./phone/lines.js";
 import { actionsFor, addAt, duplicate, firstBody, inOneStep, moveDown, moveIn, moveOut, moveUp, remove, wrapIn } from "./phone/moves.js";
 import { openChoiceSheet, openNameSheet, openTextSheet } from "./phone/pickers.js";
@@ -107,11 +108,12 @@ export function makeListFrame(element) {
 const VALUE = Blockly.inputs.inputTypes.VALUE;
 
 /**
- * Makes `workspace` (a plain Blockly workspace) a list of rows in `list`. `catalogue` is the catalogue index or null.
+ * Makes `workspace` (a plain Blockly workspace) a list of rows in `list`. `catalogue` is the catalogue index or null; `guess` the next-block table or null.
  * Gives {pick, picked, look, markError, clearErrors, closeSheet, render, stats, refresh, dispose}.
  * `onLook(look)` hears each change of the look, made by the host through look().
  */
-export function attachList(workspace, { frame, scroller, list, catalogue = null, look = "blocks", onLook = () => {} }) {
+export function attachList(workspace, { frame, scroller, list, catalogue = null, guess = null, look = "blocks", onLook = () => {} }) {
+  const guessed = checkTable(guess);   // the next-block table (phone/guess.js) or null
   const recent = new Recent();
   const errors = new Map();          // block id -> message
   const stats = { renders: 0, lastMs: 0, maxMs: 0, rows: 0 };
@@ -311,11 +313,11 @@ export function attachList(workspace, { frame, scroller, list, catalogue = null,
   }
 
   /** `where`: {kind: "below", block}, {kind: "inside", conn} or {kind: "end"}. */
-  function openAddList(where) {
+  function openAddList(where) {   // with a `guess` table the likeliest blocks stand first (phone/guess.js)
     closeSheets();
     const accept = where.kind === "end" ? (def) => def.kind === "statement" : (def) => def.kind === "statement" && !def.top;
     addList = openBlockList(frame, {
-      rows: rowsFor(catalogue, accept),
+      rows: guessed ? orderRows(rowsFor(catalogue, accept), guessed, contextAt(workspace, where)) : rowsFor(catalogue, accept),
       onChoose: (row) => { closeAddList(); addFromList(row.type, where); },
       onClose: closeAddList,
     });
