@@ -686,8 +686,14 @@ def test_the_comments_and_blank_lines_of_a_pair_go_where_any_statement_and_body_
     assert (tail["type"], tail["fields"]["TEXT"]) == ("bf_code", "# end of the body")
 
 
+def test_a_comment_on_the_pop_line_becomes_the_last_line_of_the_body():
+    source = "import funground as f\n\nf.push()\nf.rotate(1)\nf.pop()  # back\nf.show()\n"
+    block = next(top for top in tops(source) if top["type"] == "bf_keep_style")
+    turn, comment = chain(block["inputs"]["DO"]["block"])
+    assert (turn["type"], comment["type"], comment["fields"]["TEXT"]) == ("bf_turn", "bf_code", "# back")
+
+
 @pytest.mark.parametrize("body", [
-    "f.push()\nf.rotate(1)\nf.pop()  # back",          # a comment on the pop's line
     "f.push()\nf.rotate(1)\n\nf.pop()",                # a blank line above the pop
     "f.push()\n\nf.pop()",                             # ... in an empty pair
     "f.push()\nf.rotate(1)\n    # off\nf.pop()",       # a comment above the pop at another indent

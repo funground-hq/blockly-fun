@@ -663,13 +663,14 @@ class _Converter:
 
     def _pair_is_exact(self, nodes: list[ast.stmt], push: int, pop: int) -> bool:
         """
-        The block writes `f.push()`, the body at the same indent, `f.pop()`: no comment on the pop's line, each of the
-        two alone on its line, no blank line above the pop (the body's end would lose it), and the comments between the
-        body's last statement and the pop at the pop's own indent (a body ends with the comments indented with it).
+        The block writes `f.push()`, the body at the same indent, `f.pop()`: each of the two alone on its line (a comment
+        at the end of the pop's line moves into the body), no blank line above the pop (the body's end would lose it),
+        and the comments between the body's last statement and the pop at the pop's own indent (a body ends with the
+        comments indented with it).
         """
         first, last = nodes[push], nodes[pop]
         before = nodes[pop - 1]
-        if last.end_lineno in self.comments or before.end_lineno >= last.lineno:
+        if before.end_lineno >= last.lineno:
             return False
         if push + 1 < pop and nodes[push + 1].lineno <= first.end_lineno:
             return False
@@ -687,6 +688,12 @@ class _Converter:
         in it stays Python code, as the block writes no `pass` of its own)."""
         self.needs.add("funground")
         pieces = self._statements(inner, push.end_lineno, pop.lineno - 1, any_column=True)
+        # A comment at the end of the pop's line has no block of its own to go with: it becomes the body's last line, a
+        # comment above where the block writes `f.pop()` (maintainer, 29 Nov). The text moves, so the file is tidied.
+        comment = self.comments.get(pop.end_lineno)
+        if comment is not None and comment.row not in self.used:
+            self.used.add(comment.row)
+            pieces.append((_block("code", fields={"TEXT": self.lines[comment.row - 1][comment.col:].rstrip()}), comment.row))
         return _block("keep_style", inputs={"DO": {"block": _chain([block for block, _ in pieces])}} if pieces else None)
 
     def _start_row(self, node: ast.stmt) -> int:
