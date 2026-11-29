@@ -17,7 +17,8 @@ export const BASICS = ["repeat", "count", "if", "set", "change", "variable", "nu
 
 /** The general blocks that need a name typed or a gear: the phone leaves them to a larger screen or to Code. */
 export const LEFT_OUT = new Set(["call", "call_value", "method", "method_value", "attribute", "code", "code_value", "own_call", "own_call_value",
-  // BF-18 (BF-D-056, BF-Q-13 open): the eight drawing blocks the catalogue ranks high are not on the phone's list yet
+  // BF-18 (BF-D-056, BF-Q-16 open): the new drawing blocks are not on the phone's list yet (at PER_KIND 5 the catalogue would leave them
+  // out anyway: each ranks below the fifth of its category)
   "ellipse", "dot", "draw_picture", "move_origin", "turn", "keep_style", "remember_style", "back_to_style", "opacity"]);
 
 /** The catalogue does not rank the Python basics (they are not calls of funground's), so they stand first, in this order. */
