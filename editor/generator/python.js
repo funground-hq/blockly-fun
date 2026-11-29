@@ -6,6 +6,8 @@
 
 import * as Blockly from "blockly";
 import { typeOf, setLineProvider } from "../blocks/register.js";
+import { BY_TYPE } from "../blocks/table.js";
+import { formOf, optionsOf } from "../blocks/forms.js";
 
 /**
  * Python's precedence, tightest first. A value block returns [code, order]; a slot says the weakest order it takes
@@ -404,12 +406,38 @@ const drawing = (id, name, slots) => define(id, (b) => {
   g.needs("funground");
   return line(`f.${name}(${slots.map((slot) => g.need(b, slot)).join(", ")})`);
 });
-drawing("canvas_size", "size", ["W", "H"]);
-drawing("background", "background", ["COLOR"]);
-drawing("fill", "fill", ["COLOR"]);
-drawing("outline", "stroke", ["COLOR"]);
+
+// A block with more than one form (BF-17) writes the template of the form it is in: {SLOT} is the code of the slot, [FIELD] the
+// Python of the field's choice. A canvas size writes its keywords after its slots, in the order they were added or written.
+const fromTemplate = (id) => define(id, (b) => {
+  g.needs("funground");
+  const def = BY_TYPE[id];
+  // one pass, so a text a learner wrote with {X} or [Y] in it is not read as a slot
+  const code = formOf(def, b.bfState).python.replace(/\{(\w+)\}|\[(\w+)\]/g, (whole, slot, name) => {
+    if (slot) return g.need(b, slot);
+    const value = b.getFieldValue(name);
+    return def.fields[name].options.find((o) => o.value === value)?.python ?? value;
+  });
+  const keywords = optionsOf(def, b.bfState).map((o) => `, ${o.kw}=${g.need(b, o.slot)}`).join("");
+  return line(keywords ? code.replace(/\)$/, () => keywords + ")") : code);
+});
+for (const id of ["canvas_size", "background", "fill", "outline", "rectangle", "text_align", "draw_picture"]) fromTemplate(id);
+// BF-18 (BF-D-056)
+drawing("ellipse", "ellipse", ["X", "Y", "W", "H"]);
+drawing("dot", "point", ["X", "Y"]);
+drawing("move_origin", "translate", ["X", "Y"]);
+drawing("turn", "rotate", ["DEGREES"]);
+drawing("remember_style", "push", []);
+// push, the body at the same indent (Python has no block here), pop; an empty body writes no pass
+define("keep_style", (b) => {
+  g.needs("funground");
+  if (g.headerOnly) return "f.push()\nf.pop()\n";
+  const body = g.statementToCode(b, "DO").replace(new RegExp(`^${g.INDENT}`, "gm"), "");
+  return line("f.push()") + body + line("f.pop()");
+});
+drawing("back_to_style", "pop", []);
+drawing("opacity", "opacity", ["N"]);
 drawing("circle", "circle", ["X", "Y", "D"]);
-drawing("rectangle", "rect", ["X", "Y", "W", "H"]);
 drawing("line", "line", ["X1", "Y1", "X2", "Y2"]);
 drawing("write", "text", ["TEXT", "X", "Y"]);
 // the drawing kit, part 2 (BF-D-033)
@@ -417,7 +445,6 @@ drawing("no_outline", "no_stroke", []);
 drawing("no_fill", "no_fill", []);
 drawing("outline_width", "stroke_width", ["N"]);
 drawing("text_size", "text_size", ["N"]);
-define("text_align", (b) => { g.needs("funground"); return line(`f.text_align(${quote(b.getFieldValue("ALIGN"))})`); });
 define("sketch_value", (b) => { g.needs("funground"); return [`f.${b.getFieldValue("WHAT")}`, ORDER.CALL]; });
 
 // Sound, camera and ml (BF-D-035, BF-D-036): a call of a funground library, `library.name(slots)`. The library's import

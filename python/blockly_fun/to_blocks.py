@@ -42,23 +42,46 @@ IMPORT_ORDER = ("math", "random", "time")
 LIBRARIES = ("camera", "ml", "sangeet", "sound")
 
 # Phase C+ (BF-D-022): funground's drawing kit, for a program that starts with `import funground as f`.
-# (method, number of arguments) -> (block, its slots in order)
+# (method, number of arguments) -> (block, form, its slots in order). `form` is the id of one of the block's further forms
+# (editor/blocks/table.js `forms`: BF-17), None for its first. This is the converter's copy of the shapes table.js has; a test
+# (test_the_drawing_shapes_are_the_ones_of_the_blocks_table) keeps the two the same.
 _DRAWING = {
-    ("size", 2): ("canvas_size", ("W", "H")),
-    ("background", 1): ("background", ("COLOR",)),
-    ("fill", 1): ("fill", ("COLOR",)),
-    ("stroke", 1): ("outline", ("COLOR",)),
-    ("circle", 3): ("circle", ("X", "Y", "D")),
-    ("rect", 4): ("rectangle", ("X", "Y", "W", "H")),
-    ("line", 4): ("line", ("X1", "Y1", "X2", "Y2")),
-    ("text", 3): ("write", ("TEXT", "X", "Y")),
-    # part 2 (BF-D-033); text_align has a dropdown, not a slot (_TEXT_ALIGN)
-    ("no_stroke", 0): ("no_outline", ()),
-    ("no_fill", 0): ("no_fill", ()),
-    ("stroke_width", 1): ("outline_width", ("N",)),
-    ("text_size", 1): ("text_size", ("N",)),
+    ("size", 2): ("canvas_size", None, ("W", "H")),
+    ("background", 1): ("background", None, ("COLOR",)),
+    ("background", 3): ("background", "rgb", ("R", "G", "B")),
+    ("background", 4): ("background", "rgba", ("R", "G", "B", "A")),
+    ("fill", 1): ("fill", None, ("COLOR",)),
+    ("fill", 3): ("fill", "rgb", ("R", "G", "B")),
+    ("fill", 4): ("fill", "rgba", ("R", "G", "B", "A")),
+    ("stroke", 1): ("outline", None, ("COLOR",)),
+    ("stroke", 3): ("outline", "rgb", ("R", "G", "B")),
+    ("stroke", 4): ("outline", "rgba", ("R", "G", "B", "A")),
+    ("circle", 3): ("circle", None, ("X", "Y", "D")),
+    ("ellipse", 4): ("ellipse", None, ("X", "Y", "W", "H")),
+    ("point", 2): ("dot", None, ("X", "Y")),
+    ("rect", 4): ("rectangle", None, ("X", "Y", "W", "H")),
+    ("rect", 5): ("rectangle", "corners", ("X", "Y", "W", "H", "R")),
+    ("line", 4): ("line", None, ("X1", "Y1", "X2", "Y2")),
+    ("text", 3): ("write", None, ("TEXT", "X", "Y")),
+    # BF-18 (BF-D-056); the nine-argument f.image (a crop) stays a call block
+    ("image", 3): ("draw_picture", None, ("PICTURE", "X", "Y")),
+    ("image", 5): ("draw_picture", "size", ("PICTURE", "X", "Y", "W", "H")),
+    ("translate", 2): ("move_origin", None, ("X", "Y")),
+    ("rotate", 1): ("turn", None, ("DEGREES",)),
+    ("push", 0): ("remember_style", None, ()),
+    ("pop", 0): ("back_to_style", None, ()),
+    ("opacity", 1): ("opacity", None, ("N",)),
+    # part 2 (BF-D-033); text_align has dropdowns, not slots (_TEXT_ALIGN, _TEXT_VALIGN)
+    ("no_stroke", 0): ("no_outline", None, ()),
+    ("no_fill", 0): ("no_fill", None, ()),
+    ("stroke_width", 1): ("outline_width", None, ("N",)),
+    ("text_size", 1): ("text_size", None, ("N",)),
 }
-_TEXT_ALIGN = ("left", "center", "right")   # f.text_align("left"); any other argument stays a call block
+_TEXT_ALIGN = ("left", "center", "right")   # f.text_align("left"); any other first argument stays a call block
+_TEXT_VALIGN = ("top", "center", "baseline", "bottom")   # f.text_align("left", "top"): the form that has a second dropdown
+# f.size(w, h, title=..., fps=..., margin=...): the keywords the block takes, each once, kept in the order written (the
+# table's `options`, as the slot each fills). Any other keyword (landscape=) leaves the call a call block.
+_SIZE_OPTIONS = {"title": "TITLE", "fps": "FPS", "margin": "MARGIN"}
 _SKETCH_VALUES = ("mouse_x", "mouse_y", "width", "height", "frame_count", "key")
 # def name -> hat. The sketch's two (BF-D-022) and the events' (BF-D-034).
 _HATS = {"setup": "sketch_start", "draw": "sketch_frame", "key_pressed": "key_pressed", "mouse_pressed": "mouse_pressed"}
@@ -107,7 +130,7 @@ def _is_header(blocks: list[dict]) -> bool:
 
 _TOP_BLOCKS = {PREFIX + "def", *(PREFIX + kind for kind in _HATS.values())}   # each a stack of its own (BF-D-013)
 # The blocks that need `import funground as f` (the sound, camera and ml blocks need their own library's import instead)
-_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _ in _DRAWING.values()), "text_align", "sketch_value")}
+_KIT = {PREFIX + kind for kind in (*_HATS.values(), *(kind for kind, _, _ in _DRAWING.values()), "text_align", "sketch_value", "keep_style")}
 
 # The names a "Python code" block's text uses, as the generator reads them (python.js sharedNames): comments and
 # strings left out, and a name after a dot is an attribute, not a name.
@@ -579,19 +602,99 @@ class _Converter:
         """
         pieces: list[tuple[dict, int]] = []
         previous_end = anchor
+        pairs = self._push_pairs(nodes)
+        paired_to = -1   # the statements up to this index are a keep_style's, already converted
         for index, node in enumerate(nodes):
+            if index <= paired_to:
+                continue
             start = self._start_row(node)
             groups, blanks = self._comments_above(previous_end, start)
-            block = self._statement(node, top)
+            if index in pairs:
+                paired_to = pairs[index]
+                block = self._keep_style(nodes[index + 1:paired_to], node, nodes[paired_to])
+            else:
+                block = self._statement(node, top)
             trailing = None
             if block["type"] != PREFIX + "code":  # a code block's text holds its end-of-line comment already
                 following = nodes[index + 1] if index + 1 < len(nodes) else None
                 trailing = self._trailing_comment(node, following)
             pieces.extend(self._place_comments(block, start, groups, blanks, trailing))
-            previous_end = node.end_lineno
+            previous_end = nodes[max(index, paired_to)].end_lineno
         column = None if top or any_column or not nodes else nodes[0].col_offset
         pieces.extend(self._comments_after(previous_end, limit, column))
         return pieces
+
+    # -- push and pop as one block (keep_style) --------------------------------------------------------------------
+
+    def _is_push_pop(self, node: ast.stmt) -> str | None:
+        """"push" or "pop" for a statement that is exactly `f.push()` or `f.pop()`, else None."""
+        call = node.value if isinstance(node, ast.Expr) else None
+        if (self.funground and isinstance(call, ast.Call) and not call.args and not call.keywords
+                and isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "f" and call.func.attr in ("push", "pop")):
+            return call.func.attr
+        return None
+
+    def _push_pairs(self, nodes: list[ast.stmt]) -> dict[int, int]:
+        """
+        The `f.push()` statements of one list of statements that become a keep_style, each with the index of its
+        `f.pop()` in the same list (a push and a pop inside count as a pair of their own, nested). A pair is made only
+        when the block writes the text back as it stands; otherwise both stay blocks of their own.
+        """
+        pairs: dict[int, int] = {}
+        index = 0
+        while index < len(nodes):
+            match = self._matching_pop(nodes, index) if self._is_push_pop(nodes[index]) == "push" else None
+            if match is not None and self._pair_is_exact(nodes, index, match):
+                pairs[index] = match
+                index = match + 1
+            else:
+                index += 1
+        return pairs
+
+    def _matching_pop(self, nodes: list[ast.stmt], push: int) -> int | None:
+        depth = 0
+        for index in range(push, len(nodes)):
+            kind = self._is_push_pop(nodes[index])
+            depth += 1 if kind == "push" else -1 if kind == "pop" else 0
+            if depth == 0:
+                return index
+        return None
+
+    def _pair_is_exact(self, nodes: list[ast.stmt], push: int, pop: int) -> bool:
+        """
+        The block writes `f.push()`, the body at the same indent, `f.pop()`: each of the two alone on its line (a comment
+        at the end of the pop's line moves into the body), no blank line above the pop (the body's end would lose it),
+        and the comments between the body's last statement and the pop at the pop's own indent (a body ends with the
+        comments indented with it).
+        """
+        first, last = nodes[push], nodes[pop]
+        before = nodes[pop - 1]
+        if before.end_lineno >= last.lineno:
+            return False
+        if push + 1 < pop and nodes[push + 1].lineno <= first.end_lineno:
+            return False
+        if push > 0 and nodes[push - 1].end_lineno >= first.lineno:
+            return False
+        if pop + 1 < len(nodes) and nodes[pop + 1].lineno <= last.end_lineno:
+            return False
+        gap = range(before.end_lineno + 1, last.lineno)
+        if gap and self.lines[last.lineno - 2].strip() == "":
+            return False
+        return all(self.comments[row].col == last.col_offset for row in gap if row in self.comments)
+
+    def _keep_style(self, inner: list[ast.stmt], push: ast.stmt, pop: ast.stmt) -> dict:
+        """The block for `f.push()`, the statements between, and `f.pop()`. An empty body is an empty input (a `pass`
+        in it stays Python code, as the block writes no `pass` of its own)."""
+        self.needs.add("funground")
+        pieces = self._statements(inner, push.end_lineno, pop.lineno - 1, any_column=True)
+        # A comment at the end of the pop's line has no block of its own to go with: it becomes the body's last line, a
+        # comment above where the block writes `f.pop()` (maintainer, 29 Nov). The text moves, so the file is tidied.
+        comment = self.comments.get(pop.end_lineno)
+        if comment is not None and comment.row not in self.used:
+            self.used.add(comment.row)
+            pieces.append((_block("code", fields={"TEXT": self.lines[comment.row - 1][comment.col:].rstrip()}), comment.row))
+        return _block("keep_style", inputs={"DO": {"block": _chain([block for block, _ in pieces])}} if pieces else None)
 
     def _start_row(self, node: ast.stmt) -> int:
         decorators = getattr(node, "decorator_list", None) or []
@@ -710,7 +813,7 @@ class _Converter:
 
     def _statement(self, node: ast.stmt, top: bool) -> dict:
         """The block for one statement, or a "Python code" block with its exact text."""
-        if top and id(node) in self.kept_whole:
+        if id(node) in self.kept_whole:   # only top-level statements are in it
             return self._code_statement(node)
         line = self.lines[self._start_row(node) - 1]
         outer, self.indent = self.indent, line[:len(line) - len(line.lstrip())]
@@ -813,6 +916,8 @@ class _Converter:
         if not isinstance(call, ast.Call) or self._awkward_call(call):
             return None
         func, args, positional_only = call.func, call.args, not call.keywords
+        if (size := self._canvas_size_with_options(call)) is not None:
+            return size
         if isinstance(func, ast.Name):
             if func.id == "print" and positional_only:
                 return self._items("say", args)
@@ -822,13 +927,16 @@ class _Converter:
         if (self.funground and positional_only and isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
                 and func.value.id == "f"):
             if (func.attr, len(args)) in _DRAWING:
-                kind, slots = _DRAWING[func.attr, len(args)]
+                kind, form, slots = _DRAWING[func.attr, len(args)]
                 self.needs.add("funground")
-                return _block(kind, inputs=self._inputs(**dict(zip(slots, args))))
-            if (func.attr == "text_align" and len(args) == 1 and isinstance(args[0], ast.Constant)
-                    and args[0].value in _TEXT_ALIGN):
-                self.needs.add("funground")
-                return _block("text_align", fields={"ALIGN": args[0].value})
+                return _block(kind, extra={"form": form} if form else None, inputs=self._inputs(**dict(zip(slots, args))))
+            if func.attr == "text_align" and len(args) in (1, 2) and all(isinstance(a, ast.Constant) for a in args):
+                first, *second = (a.value for a in args)
+                if first in _TEXT_ALIGN and all(word in _TEXT_VALIGN for word in second):
+                    self.needs.add("funground")
+                    if second:
+                        return _block("text_align", extra={"form": "vertical"}, fields={"ALIGN": first, "VALIGN": second[0]})
+                    return _block("text_align", fields={"ALIGN": first})
         if (library := self._library_block(call, statement=True)) is not None:
             return library
         if isinstance(func, ast.Attribute) and positional_only and len(args) == 1:
@@ -916,6 +1024,21 @@ class _Converter:
         return {name: {"block": _chain(blocks)}}
 
     # -- calls ---------------------------------------------------------------------------------------------------
+
+    def _canvas_size_with_options(self, call: ast.Call) -> dict | None:
+        """`f.size(w, h, title=..., fps=..., margin=...)`: the canvas size block with the keywords it has, in the order
+        written. Not when a keyword is another word, is given twice (Python refuses that anyway) or is `**`, or the call has
+        no keyword (the table of shapes, _DRAWING, has that one) or not two positional arguments."""
+        func = call.func
+        if not (self.funground and call.keywords and len(call.args) == 2 and isinstance(func, ast.Attribute)
+                and func.attr == "size" and isinstance(func.value, ast.Name) and func.value.id == "f"):
+            return None
+        names = [k.arg for k in call.keywords]
+        if any(name not in _SIZE_OPTIONS for name in names) or len(set(names)) != len(names):
+            return None
+        self.needs.add("funground")
+        slots = {"W": call.args[0], "H": call.args[1], **{_SIZE_OPTIONS[k.arg]: k.value for k in call.keywords}}
+        return _block("canvas_size", extra={"options": names}, inputs=self._inputs(**slots))
 
     def _awkward_call(self, call: ast.Call) -> bool:
         """`f(*a)`, `f(**k)` and `sum(x for x in xs)` have no block (the last because it shares its brackets)."""

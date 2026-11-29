@@ -189,6 +189,13 @@ test("addVariable keeps a header (a docstring) above the imports", () => {
 
 const fakeRank = (def) => ({ circle: 138, fill: 201, background: 150, rectangle: 100, line: 60, write: 50 })[def.type] ?? 0;
 
+test("BF-Q-16: the new drawing blocks may be on the phone's list as their rank allows; keep_style stands for its two halves", () => {
+  const scope = phoneScope(BLOCKS, () => 500, { perKind: 99 }).map((d) => d.type);
+  for (const type of ["ellipse", "dot", "draw_picture", "move_origin", "turn", "keep_style", "opacity"]) assert.ok(scope.includes(type), type);
+  for (const type of ["remember_style", "back_to_style"]) assert.ok(!scope.includes(type), type);
+  assert.equal(PER_KIND, 8);
+});
+
 test("the phone's scope is the top PER_KIND blocks of each kind by rank, and the basics; the general call blocks are left out", () => {
   const scope = phoneScope(BLOCKS, fakeRank);
   const types = scope.map((d) => d.type);

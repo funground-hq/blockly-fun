@@ -4,8 +4,14 @@
 //   if                              + else if    + else    - else if    - else
 //   say, a list, a call             + input      - input
 //
+//   fill, background, outline       colour    red green blue    red green blue alpha      (the form the block is in is not offered)
+//   rectangle                       square corners    round corners
+//   text_align                      side to side only    up and down
+//   canvas size                     + title    + frames per second    + margin    (and the same with a minus, once it is there)
+//
 // The block makes the change itself (register.js: bfParts, bfSetParts), the way its gear does, so the Python is the generator's and one
-// button is one step to undo. A "-" takes away only the last part, and only an empty one: nothing the learner built is lost by a tap.
+// button is one step to undo. The forms and options of a block (BF-17) are its own to say (register.js: bfShapes, bfSetShape; forms.js);
+// the desktop has the same list in the block's context menu. A "-" takes away only the last part, and only an empty one: nothing the learner built is lost by a tap.
 
 import { BY_TYPE, PREFIX } from "../blocks/table.js";
 import { typeOf } from "../blocks/register.js";
@@ -35,6 +41,8 @@ const hasBody = (block, name) => !!block.getInput(name)?.connection?.targetBlock
 
 /** The buttons the gear of this block offers now: [{id, label, enabled}]; none when the block has no gear. */
 export function gearFor(block) {
+  const shapes = block.bfShapes?.() ?? [];
+  if (shapes.length) return shapes.map(({ id, label, enabled }) => ({ id, label, enabled }));
   const parts = block.bfParts?.();
   if (!parts) return [];
   const def = BY_TYPE[block.type.slice(PREFIX.length)];
@@ -60,6 +68,11 @@ export function gearFor(block) {
 export function applyGear(block, id) {
   const offered = gearFor(block).find((button) => button.id === id);
   if (!offered?.enabled) return "That cannot be done to this block now.";
+  const shape = block.bfShapes?.().find((choice) => choice.id === id);
+  if (shape) {
+    block.bfSetShape(shape.state);
+    return null;
+  }
   const parts = block.bfParts();
   const def = BY_TYPE[block.type.slice(PREFIX.length)];
   if (id === "elif") {

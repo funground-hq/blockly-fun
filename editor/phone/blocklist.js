@@ -9,14 +9,20 @@ import { BLOCKS, CATEGORIES } from "../blocks/table.js";
 import { haystack, tierOf } from "../find.js";
 import { addPhoneStyle, ignoreGhostClick, make } from "./style.js";
 
-/** How many blocks of each kind the phone offers, most used first. The cut was measured in the spike (BF-D-053). */
-export const PER_KIND = 5;
+/**
+ * How many blocks of each kind the phone offers, most used first: the one setting for the list's length (BF-Q-16, maintainer 29 Nov:
+ * 8 for now, to be judged on a phone and later perhaps set by the screen's size). BF-D-053 measured 5; subeditor spike 03e
+ * measured 6 to 13 (5: 28 rows, 8: 38 rows).
+ */
+export const PER_KIND = 8;
 
 /** The blocks a sketch cannot do without, offered whatever their rank: repeat, count, if, set, change, variables, maths, comparisons. */
 export const BASICS = ["repeat", "count", "if", "set", "change", "variable", "number", "text", "arith", "compare", "logic", "not", "say", "sketch_frame", "sketch_start"];
 
 /** The general blocks that need a name typed or a gear: the phone leaves them to a larger screen or to Code. */
-export const LEFT_OUT = new Set(["call", "call_value", "method", "method_value", "attribute", "code", "code_value", "own_call", "own_call_value"]);
+export const LEFT_OUT = new Set(["call", "call_value", "method", "method_value", "attribute", "code", "code_value", "own_call", "own_call_value",
+  // the single halves of keep_style (BF-Q-16): the phone offers the pair as one block
+  "remember_style", "back_to_style"]);
 
 /** The catalogue does not rank the Python basics (they are not calls of funground's), so they stand first, in this order. */
 export const BASIC_RANK = Object.fromEntries(BASICS.map((type, i) => [type, 400 - i * 10]));

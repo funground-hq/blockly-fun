@@ -416,7 +416,7 @@ def test_five_more_drawing_blocks():
 
 def test_a_call_with_other_arguments_stays_a_call_block():
     for call in ["f.text_align(\"centre\")",   # not one of the three words
-                 "f.text_align(where)", "f.text_align(\"left\", vertical=\"top\")", "f.text_align(\"left\", \"top\")",
+                 "f.text_align(where)", "f.text_align(\"left\", vertical=\"top\")", "f.text_align(\"left\", \"top\", 1)",
                  "f.no_stroke(1)", "f.stroke_width(1, 2)"]:
         assert first(KIT + call + "\n")["type"] == "bf_code"   # the import is kept: no block needs it
         assert kinds(KIT + call + "\n") == ["code", "method"], call
@@ -513,3 +513,213 @@ def test_an_attribute_of_a_module_needs_its_import_and_a_library_name_with_no_im
     assert kinds("import os\n\nx = os.path\n") == ["code", "set"]
     assert slot(slot(first("x = sound.something\n"), "VALUE"), "OBJ")["type"] == "bf_code_value"   # no import, no line
     assert kinds("from funground import sound\n\nx = sound.something\n") == ["set"]
+
+
+# -- one block, more than one Python form (BF-17) ------------------------------------------------------------------
+
+def drawing(call):
+    """The first statement of a sketch that makes this one call (without its place on the page)."""
+    block = first(f"import funground as f\n\n{call}\nf.show()\n")
+    return {key: value for key, value in block.items() if key not in ("x", "y")}
+
+
+def form_of(block):
+    return block.get("extraState", {}).get("form")
+
+
+@pytest.mark.parametrize("call, kind, form, slots", [
+    ("f.fill(\"red\")", "fill", None, ["COLOR"]),
+    ("f.fill(1, 2, 3)", "fill", "rgb", ["R", "G", "B"]),
+    ("f.fill(1, 2, 3, 4)", "fill", "rgba", ["R", "G", "B", "A"]),
+    ("f.background(1, 2, 3)", "background", "rgb", ["R", "G", "B"]),
+    ("f.background(1, 2, 3, 4)", "background", "rgba", ["R", "G", "B", "A"]),
+    ("f.stroke(1, 2, 3)", "outline", "rgb", ["R", "G", "B"]),
+    ("f.stroke(1, 2, 3, 4)", "outline", "rgba", ["R", "G", "B", "A"]),
+    ("f.rect(1, 2, 3, 4)", "rectangle", None, ["X", "Y", "W", "H"]),
+    ("f.rect(1, 2, 3, 4, 5)", "rectangle", "corners", ["X", "Y", "W", "H", "R"]),
+])
+def test_a_shape_with_forms_opens_as_the_named_block_in_its_form(call, kind, form, slots):
+    block = drawing(call)
+    assert block["type"] == "bf_" + kind
+    assert form_of(block) == form
+    assert list(block["inputs"]) == slots
+    assert "extraState" not in block or set(block["extraState"]) == {"form"}   # the first form saves exactly what it did
+
+
+@pytest.mark.parametrize("call, kind, form, slots", [
+    ("f.ellipse(1, 2, 3, 4)", "ellipse", None, ["X", "Y", "W", "H"]),
+    ("f.point(1, 2)", "dot", None, ["X", "Y"]),
+    ("f.image(pic, 1, 2)", "draw_picture", None, ["PICTURE", "X", "Y"]),
+    ("f.image(pic, 1, 2, 3, 4)", "draw_picture", "size", ["PICTURE", "X", "Y", "W", "H"]),
+    ("f.translate(1, 2)", "move_origin", None, ["X", "Y"]),
+    ("f.rotate(45)", "turn", None, ["DEGREES"]),
+    ("f.push()", "remember_style", None, []),
+    ("f.pop()", "back_to_style", None, []),
+    ("f.opacity(128)", "opacity", None, ["N"]),
+])
+def test_the_eight_drawing_blocks_of_bf_18(call, kind, form, slots):
+    block = drawing(call)
+    assert block["type"] == "bf_" + kind
+    assert form_of(block) == form
+    assert list(block.get("inputs", {})) == slots
+
+
+@pytest.mark.parametrize("call", [
+    "f.image(pic, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "f.image(pic, 1)", "f.image(pic, 1, 2, 3)", "f.point(1, 2, 3)", "f.point(1)",
+    "f.rotate()", "f.rotate(1, 2)", "f.push(1)", "f.pop(1)", "f.translate(1)", "f.opacity()", "f.ellipse(1, 2, 3)",
+    "f.opacity(amount=5)", "f.image(pic, 1, 2, w=3, h=4)",
+])
+def test_the_calls_the_eight_blocks_do_not_fit_stay_call_blocks(call):
+    assert drawing(call)["type"] in ("bf_method", "bf_code")
+
+
+def test_text_align_with_two_words_is_its_second_form():
+    one = drawing("f.text_align(\"right\")")
+    assert one == {"type": "bf_text_align", "fields": {"ALIGN": "right"}}
+    two = drawing("f.text_align(\"left\", \"baseline\")")
+    assert two == {"type": "bf_text_align", "extraState": {"form": "vertical"}, "fields": {"ALIGN": "left", "VALIGN": "baseline"}}
+
+
+def test_canvas_size_keeps_its_keywords_in_the_order_written():
+    assert "extraState" not in drawing("f.size(400, 300)")
+    block = drawing("f.size(400, 300, fps=30, title=\"Dots\")")
+    assert block["type"] == "bf_canvas_size"
+    assert block["extraState"] == {"options": ["fps", "title"]}
+    assert list(block["inputs"]) == ["W", "H", "FPS", "TITLE"]
+    assert slot(block, "TITLE") == {"type": "bf_text", "fields": {"TEXT": "Dots"}}
+    assert drawing("f.size(1, 2, margin=3, title=\"A\", fps=4)")["extraState"] == {"options": ["margin", "title", "fps"]}
+
+
+@pytest.mark.parametrize("call", [
+    "f.rect(1, 2, 3, 4, 5, 6, 7, 8)", "f.rect(1, 2, 3)", "f.rect(1, 2, 3, 4, radius=5)",
+    "f.fill(1, 2)", "f.fill(1, 2, 3, 4, 5)", "f.fill(r=1, g=2, b=3)", "f.fill(*rgb)", "f.stroke(1, 2)",
+    "f.size(400)", "f.size(400, 300, landscape=True)", "f.size(400, 300, fps=30, landscape=True)", "f.size(*xy, fps=30)",
+    "f.size(400, 300, **options)", "f.size(400, h=300, fps=30)", "f.size(400, 300, 30)", "f.size(400, 300, fps=30, fps=60)",
+    "f.text_align(\"left\", \"top\", \"x\")", "f.text_align(\"justify\")", "f.text_align(\"left\", \"middle\")",
+    "f.text_align(\"left\", vertical=\"top\")", "f.text_align(where, \"top\")", "f.text_align(\"left\", where)",
+])
+def test_the_shapes_left_out_stay_call_blocks(call):
+    # `fps=30, fps=60` is not Python (a repeated keyword): the whole statement is Python code, which is still no named block
+    assert drawing(call)["type"] in ("bf_method", "bf_code")
+
+
+def test_a_call_block_keeps_working_beside_the_new_forms():
+    kinds_ = kinds("import funground as f\n\nf.fill(1, 2)\nf.fill(1, 2, 3)\nf.size(1, 2, landscape=True)\nf.size(1, 2, fps=3)\nf.show()\n")
+    assert kinds_[:4] == ["method", "fill", "method", "canvas_size"]
+
+
+def test_the_drawing_shapes_are_the_ones_of_the_blocks_table():
+    """editor/blocks/table.js is the one table of blocks. The converter keeps a copy of its shapes (_DRAWING, _TEXT_ALIGN, _TEXT_VALIGN,
+    _SIZE_OPTIONS); this reads the table, with node, and says where they differ."""
+    import json
+    import re
+    import shutil
+    import subprocess
+
+    import importlib
+
+    converter = importlib.import_module("blockly_fun.to_blocks")
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on the PATH")
+    root = Path(__file__).resolve().parents[2]
+    script = "import { BLOCKS } from './editor/blocks/table.js'; console.log(JSON.stringify(BLOCKS));"
+    run = subprocess.run([node, "--input-type=module", "-e", script], cwd=root, capture_output=True, text=True, check=True)
+    rows = {row["type"]: row for row in json.loads(run.stdout)}
+
+    expected = {}
+    for row in rows.values():
+        if not row.get("call", "").startswith("f.") or row["kind"] != "statement" or row.get("body"):   # a C (keep_style) is not in _DRAWING
+            continue
+        shapes = [(None, row["python"])] + [(form["id"], form["python"]) for form in row.get("forms", [])]
+        for form, python in shapes:
+            match = re.fullmatch(r"f\.(\w+)\((.*)\)", python)
+            slots = tuple(re.findall(r"\{(\w+)\}", match.group(2)))
+            if row["type"] == "text_align":
+                continue                                    # dropdowns, not slots: checked below
+            expected[match.group(1), len(slots)] = (row["type"], form, slots)
+    assert converter._DRAWING == expected
+
+    align = rows["text_align"]["fields"]
+    assert converter._TEXT_ALIGN == tuple(o["value"] for o in align["ALIGN"]["options"])
+    assert converter._TEXT_VALIGN == tuple(o["value"] for o in align["VALIGN"]["options"])
+    assert [form["id"] for form in rows["text_align"]["forms"]] == ["vertical"]
+    assert converter._SIZE_OPTIONS == {o["kw"]: o["slot"] for o in rows["canvas_size"]["options"]}
+
+
+# -- push and pop as one block (keep_style) ---------------------------------------------------------------------------
+
+def sketch_kinds(body):
+    """The block types of a sketch's top stack, one chain, each with its body's types under it (a flat description)."""
+    def walk(block):
+        out = [block["type"][3:]]
+        for name, value in block.get("inputs", {}).items():
+            if name == "DO":
+                out.append([t for b in chain(value["block"]) for t in walk(b)])
+        return out
+    return [t for b in chain(first(f"import funground as f\n\n{body}\nf.show()\n")) for t in walk(b)]
+
+
+def test_a_push_and_its_pop_in_one_list_are_one_keep_style_with_the_body_between():
+    block = first("import funground as f\n\nf.push()\nf.translate(1, 2)\nf.rotate(3)\nf.pop()\nf.circle(1, 2, 3)\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert [b["type"] for b in chain(block["inputs"]["DO"]["block"])] == ["bf_move_origin", "bf_turn"]
+    assert [b["type"] for b in chain(block)] == ["bf_keep_style", "bf_circle"]
+
+
+def test_pairs_nest_and_an_empty_pair_has_no_body():
+    block = first("import funground as f\n\nf.push()\nf.push()\nf.pop()\nf.rotate(1)\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    inner, turn = chain(block["inputs"]["DO"]["block"])
+    assert (inner["type"], turn["type"]) == ("bf_keep_style", "bf_turn")
+    assert "inputs" not in inner
+
+
+def test_the_comments_and_blank_lines_of_a_pair_go_where_any_statement_and_body_have_them():
+    block = first("import funground as f\n\nf.push()  # kept\n\nf.rotate(1)\n# end of the body\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert block["icons"]["comment"]["text"] == "kept"
+    assert block["extraState"] == {"trailing": True}
+    turn, tail = chain(block["inputs"]["DO"]["block"])
+    assert turn["extraState"] == {"blank": 1}
+    assert (tail["type"], tail["fields"]["TEXT"]) == ("bf_code", "# end of the body")
+
+
+def test_a_comment_on_the_pop_line_becomes_the_last_line_of_the_body():
+    source = "import funground as f\n\nf.push()\nf.rotate(1)\nf.pop()  # back\nf.show()\n"
+    block = next(top for top in tops(source) if top["type"] == "bf_keep_style")
+    turn, comment = chain(block["inputs"]["DO"]["block"])
+    assert (turn["type"], comment["type"], comment["fields"]["TEXT"]) == ("bf_turn", "bf_code", "# back")
+
+
+@pytest.mark.parametrize("body", [
+    "f.push()\nf.rotate(1)\n\nf.pop()",                # a blank line above the pop
+    "f.push()\n\nf.pop()",                             # ... in an empty pair
+    "f.push()\nf.rotate(1)\n    # off\nf.pop()",       # a comment above the pop at another indent
+    "f.push(); f.rotate(1)\nf.pop()",                  # the push shares its line
+    "f.push()\nf.rotate(1); f.pop()",                  # the pop shares its line
+    "f.push()\nf.rotate(1)",                           # no pop
+    "f.rotate(1)\nf.pop()",                            # no push
+])
+def test_a_pair_that_would_not_come_back_exactly_stays_two_blocks(body):
+    kinds_made = sketch_kinds(body)
+    assert "keep_style" not in kinds_made
+
+
+def test_a_push_and_a_pop_in_other_lists_are_not_paired():
+    source = "import funground as f\n\ndef a():\n    f.push()\n\n\ndef b():\n    f.pop()\n"
+    assert "bf_keep_style" not in str(to_blocks(source))
+    assert "bf_remember_style" in str(to_blocks(source)) and "bf_back_to_style" in str(to_blocks(source))
+
+
+def test_a_pair_inside_a_body_is_a_keep_style_of_that_body():
+    block = first("import funground as f\n\nfor _ in range(3):\n    f.push()\n    f.rotate(1)\n    f.pop()\nf.show()\n")
+    assert block["type"] == "bf_repeat"
+    assert block["inputs"]["DO"]["block"]["type"] == "bf_keep_style"
+
+
+def test_a_pass_between_a_pair_stays_python_code():
+    block = first("import funground as f\n\nf.push()\npass\nf.pop()\nf.show()\n")
+    assert block["type"] == "bf_keep_style"
+    assert block["inputs"]["DO"]["block"]["fields"]["TEXT"] == "pass"

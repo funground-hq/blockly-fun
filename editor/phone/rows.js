@@ -22,6 +22,7 @@
 import * as Blockly from "blockly";
 import { BY_TYPE, PREFIX } from "../blocks/table.js";
 import { FieldName } from "../blocks/register.js";
+import { hasShapes, wordsOf } from "../blocks/forms.js";
 import { FieldCatalogueName } from "../catalogue/field.js";
 import { generator, headerLines } from "../generator/python.js";
 import { previewOf } from "../fold.js";
@@ -183,8 +184,11 @@ function codeLines(block, def) {
   const body = block.inputList.find((i) => i.type === STATEMENT) ?? null;
   // `for i in range(10)`: a "count" with no start is written without one (the converter makes it so)
   const noStart = def.type === "count" && !block.getInputTargetBlock("A");
-  const template = noStart ? "for [VAR] in range({B})" : def.python;
+  // a block with forms or options shows the Python of the shape it has now (BF-17)
+  const template = noStart ? "for [VAR] in range({B})" : hasShapes(def) ? wordsOf(def, block.bfState, "python") : def.python;
   const parts = typeof template === "string" ? templateParts(block, template) : listLine(block, template);
+  // a flat C (keep_style) has no colon: Python has no block there, its last line is a line of its own
+  if (def.flat) return [{ parts, body }, { parts: templateParts(block, def.tailLine), body: null }];
   if (body) parts.push(word(":"));
   return [{ parts, body }];
 }
@@ -255,10 +259,13 @@ function stackRows(first, depth, rails, look, out) {
         type: "line", block, segment: i, look, depth, rails, colour, ink: inkFor(colour), hat: !!def?.hat, parts: segment.parts,
       });
       if (!segment.body?.connection) return;
-      const inner = [...rails, colour];
+      // in the Code look a flat body stands at the block's own indent, as in Python
+      const flat = look === "code" && def.flat;
+      const inner = flat ? rails : [...rails, colour];
+      const below = flat ? depth : depth + 1;
       const child = segment.body.connection.targetBlock();
-      if (child) stackRows(child, depth + 1, inner, look, out);
-      else out.push({ type: "empty", block, conn: segment.body.connection, depth: depth + 1, rails: inner });
+      if (child) stackRows(child, below, inner, look, out);
+      else out.push({ type: "empty", block, conn: segment.body.connection, depth: below, rails: inner });
     });
   }
   return out;

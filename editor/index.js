@@ -20,6 +20,10 @@
 // Help (Funground_Calls_Note.md), and a number or colour slot gets a dial, a slider or a grid of colours (editor/editors/);
 // without a catalogue the editor is exactly what it was. blockly-fun never fetches it.
 //
+// `guess` is a table of which block follows which (python/blockly_fun/next_blocks.py makes it from sketches; parsed JSON, like `catalogue`,
+// and never fetched here). In the phone layout the add list then puts the blocks most likely to come next first. A table in a format or
+// version this editor does not read is ignored; without one the list is exactly what it was.
+//
 // `layout` is "wide" (the default) or "phone". The host decides from the screen: BF-D-049 says a phone is a screen whose narrow side is
 // under 600 CSS px (`isPhoneScreen()` below asks). `editor.layout(next)` changes it on an open editor: the program is saved and loaded
 // again, so it is kept; the undo history is not (it belongs to the old workspace).
@@ -38,6 +42,7 @@ import {
 } from "./blocks/register.js";
 import { generator } from "./generator/python.js";
 import { createCatalogue } from "./catalogue/index.js";
+import { checkTable } from "./phone/guess.js";
 import { TypeTracker } from "./catalogue/types.js";
 import { refreshCall } from "./catalogue/call_block.js";
 import { EditorTracker } from "./editors/index.js";
@@ -93,7 +98,7 @@ export function tidiedLines(before, after) {
  */
 export function createBlocksEditor({
   element, words = "scratch", pythonLine = true, onChange = () => {}, onHistory = () => {}, convert = null, media,
-  catalogue = null, helpBase = null, layout = "wide",
+  catalogue = null, helpBase = null, guess = null, layout = "wide",
 }) {
   checkLayout(layout);                 // refuses a name that is not a layout, before anything is drawn
   let settings = { words, pythonLine };
@@ -101,6 +106,7 @@ export function createBlocksEditor({
   let touch = null;                    // the parts of the layout (attach.js)
   let look = "blocks";                 // the phone layout's look (rows.js); kept when the workspace is made again
   const index = catalogue ? createCatalogue(catalogue, { helpBase }) : null;
+  const guessTable = checkTable(guess);   // a table this editor does not read is ignored
 
   /** Works the types of objects out again, and brings the call blocks' labels up to date (after a load). */
   const refreshCalls = () => {
@@ -152,7 +158,7 @@ export function createBlocksEditor({
     refreshCalls();
     if (layout === "wide") watchLines(workspace);        // the grey Python line under a block: the phone layout has none
     forgetOrderOnEdit(workspace);
-    touch = attach(workspace, { layout, frame, scroller, rows, look, catalogue: index, onLook: (next) => { look = next; } });
+    touch = attach(workspace, { layout, frame, scroller, rows, look, catalogue: index, guess: guessTable, onLook: (next) => { look = next; } });
     workspace.addChangeListener(changed);
     onChange(generator.workspaceToCode(workspace));
     startHere();

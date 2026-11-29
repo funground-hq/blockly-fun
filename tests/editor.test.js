@@ -130,7 +130,10 @@ test("the toolbox lists every block once, with its defaults; the calls of own bl
   assert.equal(own.contents, undefined);
   const entries = [...categories.flatMap((c) => c.contents ?? []), ...ownStaticBlocks()];
   assert.deepEqual(ownStaticBlocks().map((e) => e.type), [typeOf("def"), typeOf("return")]);
-  assert.equal(entries.length, BLOCKS.length - 2); // no own_call or own_call_value: they depend on the defs
+  // no own_call or own_call_value (they depend on the defs), and none that is not offered (remember_style, back_to_style: keep_style is)
+  assert.deepEqual(BLOCKS.filter((b) => b.toolbox === false).map((b) => b.type), ["remember_style", "back_to_style"]);
+  assert.equal(entries.length, BLOCKS.length - 2 - 2);
+  assert.ok(entries.some((e) => e.type === typeOf("keep_style")) && !entries.some((e) => e.type === typeOf("remember_style")));
   assert.ok(!entries.some((e) => e.type.startsWith(typeOf("own_call"))));
   const repeat = entries.find((e) => e.type === typeOf("repeat"));
   assert.deepEqual(repeat.inputs.N, { shadow: { type: typeOf("number"), fields: { NUM: "10" } } });

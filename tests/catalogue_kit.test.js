@@ -64,7 +64,8 @@ const python = (workspace) => generator.workspaceToCode(workspace);
 
 test("a name with a kit block has one: library functions and the values of f, never a method", () => {
   for (const [owner, name, block] of [["f", "circle", "circle"], ["f", "no_stroke", "no_outline"], ["f", "stroke_width", "outline_width"],
-    ["f", "text_size", "text_size"], ["f", "text_align", "text_align"], ["f", "key", "sketch_value"],
+    ["f", "text_size", "text_size"], ["f", "text_align", "text_align"], ["f", "translate", "move_origin"], ["f", "rotate", "turn"],
+    ["f", "push", "keep_style"], ["f", "pop", "back_to_style"], ["f", "opacity", "opacity"], ["f", "ellipse", "ellipse"], ["f", "point", "dot"], ["f", "image", "draw_picture"], ["f", "key", "sketch_value"],
     ["f", "width", "sketch_value"], ["sound", "melody", "sound_melody"], ["sound", "tone", "sound_tone"],
     ["sound", "microphone", "sound_microphone"], ["camera", "open", "camera_open"], ["ml", "pose", "ml_pose"],
     ["ml", "teach", "ml_teach"]]) {
@@ -72,7 +73,7 @@ test("a name with a kit block has one: library functions and the values of f, ne
     assert.equal(kitFor(entry).def.type, block, `${owner}.${name}`);
   }
   assert.equal(kitFor(catalogue.member({ kind: "library", name: "ml" }, "person")), null, "no block for it: a call block");
-  assert.equal(kitFor(catalogue.member(F, "translate")), null);
+  assert.equal(kitFor(catalogue.member(F, "scale")), null);
   assert.equal(kitFor(catalogue.member(klass("Sound"), "play")), null, "a method never has a kit block (BF-D-035)");
   assert.equal(kitFor(catalogue.member(klass("Slider"), "value")), null);
 });
@@ -89,7 +90,7 @@ test("the panel marks a row that has its own block, and only that row", () => {
   };
   assert.equal(marked("circle"), true);
   assert.equal(marked("text_align"), true, "marked even where the block is only marked, not put in");
-  assert.equal(marked("translate"), false);
+  assert.equal(marked("scale"), false);
   panel.setQuery("circle");
   assert.equal(panel.rows.find((r) => r.entry.name === "circle").element.querySelector(".bf-cat-kit").textContent, "has its own block");
   // without a kitOf nothing is marked

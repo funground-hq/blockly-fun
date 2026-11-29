@@ -50,8 +50,10 @@ export function sketchValues() {
 /**
  * The variables a slot can use, in the order the sheet shows them. `loops` and `params` come nearest first; `globals` are the
  * names the program sets. A name is listed once (the nearest wins); a word Python cannot use as a name is left out.
+ * `recent` are the keys of what the sketch used last before the slot, nearest first ("v:<name>" for a variable, "s:<name>" for a
+ * sketch value): those entries come first, in that order, and the rest keep the order above. No `recent`, no change (S-314).
  */
-export function variablesInScope({ loops = [], params = [], globals = [], sketch = sketchValues() } = {}) {
+export function variablesInScope({ loops = [], params = [], globals = [], sketch = sketchValues(), recent = [] } = {}) {
   const seen = new Set();
   const out = [];
   const add = (names, group) => {
@@ -66,7 +68,16 @@ export function variablesInScope({ loops = [], params = [], globals = [], sketch
   add([...new Set(globals)].sort(), "global");
   // a sketch value is listed under its own words; a variable of the same name does not hide it (they make different blocks)
   for (const entry of sketch) out.push(entry);
-  return out;
+  return recent.length ? putRecentFirst(out, recent) : out;
+}
+
+/** The key of an entry in `recent`: "s:<name>" for a sketch value, else "v:<name>". */
+export const recentKey = (entry) => (entry.group === "sketch" ? `s:${entry.name}` : `v:${entry.name}`);
+
+function putRecentFirst(entries, recent) {
+  const rank = new Map(recent.map((key, i) => [key, i]).reverse());   // the nearest place of a key wins
+  return entries.map((entry, i) => [entry, i, rank.get(recentKey(entry)) ?? Infinity])
+    .sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(([entry]) => entry);
 }
 
 /** The slider for a number: the catalogue's range when it has one, else a range around the value. */

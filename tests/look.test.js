@@ -28,8 +28,8 @@ test("every block's category exists, and every category has the colour the maint
 });
 
 test("drawing is two categories; the sketch's hats are in Events", () => {
-  assert.deepEqual(idsOf("shapes"), ["circle", "line", "rectangle", "text_align", "text_size", "write"]);
-  assert.deepEqual(idsOf("canvas"), ["background", "canvas_size", "fill", "no_fill", "no_outline", "outline", "outline_width", "sketch_value"]);
+  assert.deepEqual(idsOf("shapes"), ["circle", "dot", "draw_picture", "ellipse", "line", "rectangle", "text_align", "text_size", "write"]);
+  assert.deepEqual(idsOf("canvas"), ["back_to_style", "background", "canvas_size", "fill", "keep_style", "move_origin", "no_fill", "no_outline", "opacity", "outline", "outline_width", "remember_style", "sketch_value", "turn"]);
   assert.deepEqual(idsOf("events"), ["key_pressed", "mouse_pressed", "sketch_frame", "sketch_start"]);
   assert.ok(!CATEGORIES.some((c) => c.id === "drawing"));
 });

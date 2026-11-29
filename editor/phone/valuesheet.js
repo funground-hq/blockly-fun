@@ -10,6 +10,7 @@ import { numberEditor, slotParam } from "../editors/slots.js";
 import { openBlockList, rowsFor } from "./blocklist.js";
 import { applyGear, gearFor } from "./gear.js";
 import { openSheet } from "./sheet.js";
+import { recentBefore } from "./recent_names.js";
 import { variablesInScope, wrapInOperator } from "./slots.js";
 import { addVariable, checkName, moduleNames, topStacks } from "./variables.js";
 
@@ -58,8 +59,11 @@ export function createValueSheets(workspace, { host, catalogue, recent, onOpen =
     return param ?? label ?? "value";
   }
 
-  /** The variables the value can use: the loops it is inside of, the block it is in, the names the program sets, the sketch's values. */
-  function scopeFor(from) {
+  /**
+   * The variables the value can use: the loops it is inside of, the block it is in, the names the program sets, the sketch's values.
+   * What the sketch used last before the slot stands first (recent_names.js). `input` is the empty input the sheet is for, if any.
+   */
+  function scopeFor(from, input = null) {
     const loops = [];
     const params = [];
     let child = from;
@@ -70,7 +74,8 @@ export function createValueSheets(workspace, { host, catalogue, recent, onOpen =
     }
     const globals = workspace.getAllBlocks(false)
       .filter((b) => [typeOf("set"), typeOf("change"), typeOf("subtract")].includes(b.type)).map((b) => b.getFieldValue("VAR"));
-    return variablesInScope({ loops, params, globals: [...globals, ...moduleNames(topStacks(workspace))] });
+    const recent = recentBefore(workspace, input ? { input } : { block: from });
+    return variablesInScope({ loops, params, globals: [...globals, ...moduleNames(topStacks(workspace))], recent });
   }
 
   function specFor() {
@@ -85,7 +90,7 @@ export function createValueSheets(workspace, { host, catalogue, recent, onOpen =
       value: Number.isFinite(value) ? value : null,
       valueText: block ? textOf(block) : "empty",
       range,
-      variables: scopeFor(block ?? slot.getSourceBlock()),
+      variables: block ? scopeFor(block) : scopeFor(slot.getSourceBlock(), slot.getParentInput()),
       recent: recent.list(),
       gear: block ? gearFor(block) : [],
       on: {

@@ -25,6 +25,11 @@ screen whose narrow side is under 600 CSS px; `isPhoneScreen(screen.width, scree
 `editor.layout("phone")` changes the layout of an open editor. The program stays and the Python does not change. The undo
 history does not stay: it belongs to the old workspace. `editor.layout()` says which layout is in use.
 
+The settings `catalogue` and `guess` are parsed JSON the host gives; blockly-fun never fetches them. `catalogue` is funground's
+catalogue (completions.json). `guess` is a table of which block follows which, made from sketches by
+`python -m blockly_fun.next_blocks OUT.json FILE_OR_DIR...` (in `python/`). With it the phone's add list puts the blocks most likely
+to come next first. A table in a format or version the editor does not read is ignored. Without `guess` the list is as it was.
+
 `demo/phone.html` shows it (it needs `npm run build`), and `node tools/phone_check.mjs` checks it in Chrome with a
 touch screen at 360 x 720.
 

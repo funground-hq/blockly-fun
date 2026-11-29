@@ -15,9 +15,9 @@ import { attachList } from "./list.js";
  * `frame`, `scroller` and `rows` (the phone layout) are the elements index.js made; `look` is the look to start in ("blocks" or "code") and `onLook(look)` hears each change of it.
  * Gives {list, column, dispose}; `list` is the phone layout's rows (null in wide), `column` the wide layout's (null in phone).
  */
-export function attach(workspace, { layout, frame = null, scroller = null, rows = null, look = "blocks", catalogue = null, onLook = () => {} }) {
+export function attach(workspace, { layout, frame = null, scroller = null, rows = null, look = "blocks", catalogue = null, guess = null, onLook = () => {} }) {
   if (layout === "phone") {
-    const list = attachList(workspace, { frame, scroller, list: rows, catalogue, look, onLook });
+    const list = attachList(workspace, { frame, scroller, list: rows, catalogue, guess, look, onLook });
     return { list, column: null, dispose: () => list.dispose() };
   }
   const column = new Column(workspace);
