@@ -32,7 +32,7 @@
 //          "Find a block" (find.js), and undo and redo, Python code blocks that fold (fold.js) and the stacks always in one column
 //          (column.js; BF-D-051).
 //   phone: no Blockly page (list.js). The program is a list of rows drawn as HTML, over a plain Blockly workspace that holds the model,
-//          the undo history and the Python generator. A tap picks a row (a bar at the foot moves, copies, deletes, wraps and changes
+//          the undo history and the Python generator. A tap picks a row (a bar at the foot moves, copies, pastes, deletes, wraps and changes
 //          the block's inputs) or opens a sheet for a value; nothing is dragged and the page scrolls. The rows have two looks, Blocks
 //          (colours, Scratch's words) and Code (the Python line); the host chooses with editor.look().
 

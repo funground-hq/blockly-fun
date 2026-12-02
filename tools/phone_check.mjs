@@ -255,7 +255,7 @@ async function main() {
       }, (c) => /if x > f.width:\n {8}x = 0\n {4}x \+= 150 \* f.delta_time/.test(c));
       await step("duplicate", 3, async () => {
         await tapRow(block("fill"));
-        await tapSel('[data-bf="copy"]');
+        await tapSel('[data-bf="duplicate"]');
       }, (c) => c.split('f.fill("seagreen")').length === 3);
       await shoot("phone_6_copy.png");
       await step("delete", 3, async () => {
@@ -267,6 +267,13 @@ async function main() {
       await sleep(300);
       const redrawn = await evaluate('document.querySelectorAll(".bfl-row").length');
       out.rowsAfterUndo = redrawn;
+      await step("cut and paste into another section", 4, async () => {     // BF-D-057: where Up and Down stop
+        await tapRow(block("fill"));
+        await tapSel('[data-bf="cut"]');
+        await tapRow(block("canvas_size"));
+        await tapSel('[data-bf="paste"]');
+      }, (c) => /def setup\(\):\n {4}f\.size\(640, 400\)\n {4}f\.fill\("seagreen"\)\n/.test(c) && c.split('f.fill("seagreen")').length === 3);   // the undone delete left two
+      await shoot("phone_6_pasted.png");
       return { ...out, ok: Object.values(out).every((v0) => typeof v0 !== "object" || v0.ok === true) && out.undoTakesDeleteBack };
     });
 

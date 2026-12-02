@@ -1,5 +1,5 @@
-// The bar at the foot (BF-D-053): what can be done with the picked block (+ Below, Up, Down, In, Out, Copy, Delete, Wrap in..., and
-// the changes of its gear: else, inputs), or "+ Add a block" when nothing is picked, and the line's error message when it has one. It
+// The bar at the foot (BF-D-053): what can be done with the picked block (+ Below, Up, Down, In, Out, Duplicate, Delete, Wrap in...,
+// Cut, Copy, Paste, and the changes of its gear: else, inputs), or "+ Add a block" when nothing is picked, and the line's error message when it has one. It
 // only draws: the host says what to show and what each button does. Every button is 44 px high at least (style.js).
 
 import { addPhoneStyle, make } from "./style.js";
@@ -11,7 +11,10 @@ export const BAR_WORDS = {
   down: "↓ Down",
   in: "→ In",
   out: "← Out",
+  duplicate: "Duplicate",
+  cut: "Cut",
   copy: "Copy",
+  paste: "Paste",
   delete: "Delete",
   wrap: "Wrap in…",
   back: "Back",
@@ -38,7 +41,7 @@ export class ActionBar {
   /**
    * Draws the bar. `state`: {mode: "idle" | "picked" | "wrap", info, message, can, gear}; `can` is what actionsFor says (picked only);
    * `gear` is what gearFor says (picked only); `message` is the picked line's error, if it has one.
-   * `on`: {add, below, up, down, in, out, copy, delete, wrap, wrapWith(type), back, gear(id)}.
+   * `on`: {add, below, up, down, in, out, duplicate, delete, wrap, cut, copy, paste, wrapWith(type), back, gear(id)}.
    */
   show(state, on) {
     this.grid.replaceChildren();
@@ -63,9 +66,12 @@ export class ActionBar {
       button(BAR_WORDS.down, "down", on.down, can.down);
       button(BAR_WORDS.in, "in", on.in, can.in);
       button(BAR_WORDS.out, "out", on.out, can.out);
-      button(BAR_WORDS.copy, "copy", on.copy, can.copy);
+      button(BAR_WORDS.duplicate, "duplicate", on.duplicate, can.duplicate);
       button(BAR_WORDS.delete, "delete", on.delete, can.delete);
       button(BAR_WORDS.wrap, "wrap", on.wrap, can.wrap);
+      button(BAR_WORDS.cut, "cut", on.cut, can.cut);            // BF-D-057: Up and Down stay in a section; these go across
+      button(BAR_WORDS.copy, "copy", on.copy, can.copy);
+      button(BAR_WORDS.paste, "paste", on.paste, can.paste);
       for (const part of state.gear ?? []) button(part.label, `gear-${part.id}`, () => on.gear(part.id), part.enabled);
     }
   }

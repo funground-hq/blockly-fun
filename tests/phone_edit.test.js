@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import * as Blockly from "blockly";
 
 import { createBlocksEditor, toPython } from "../editor/index.js";
 import { typeOf } from "../editor/blocks/register.js";
@@ -26,6 +27,7 @@ async function withEditor(fn, options = {}) {
   } finally {
     await later();                                        // the rows that are still waiting to be drawn
     editor.workspace.dispose();
+    Blockly.Events.setGroup(false);                       // a sheet a test left open keeps its undo step open: the next test's would join it
     delete globalThis.document;
     delete globalThis.requestAnimationFrame;
   }
@@ -301,5 +303,41 @@ test("without a catalogue the name is a plain text box and opens the keyboard sh
     element.querySelector('.bfl-chip[data-kind="text"]').click();
     await later();
     assert.ok(bf(element, "text"));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cut, Copy, Paste and Duplicate in the bar (BF-D-057)
+
+test("the bar: Duplicate copies right under; Cut, Copy and Paste move a block to another section, each one step to undo", async () => {
+  await withEditor(async (editor, element) => {
+    editor.load(timeBased);
+    await later();
+    await pickRow(editor, element, blockOf(editor, "fill"));
+    assert.equal(bf(element, "duplicate").textContent, "Duplicate");
+    assert.equal(bf(element, "paste").disabled, true, "nothing held yet");
+
+    bf(element, "cut").click();
+    await later();
+    assert.doesNotMatch(editor.toPython(), /f\.fill/);
+    assert.match(element.querySelector(".bfp-info").textContent, /^Cut\./);
+    assert.ok(bf(element, "add"), "nothing is picked after a cut");
+
+    await pickRow(editor, element, blockOf(editor, "sketch_start"));
+    assert.equal(bf(element, "paste").disabled, false);
+    bf(element, "paste").click();
+    await later();
+    assert.match(editor.toPython(), /def setup\(\):\n {4}f\.fill\("seagreen"\)\n {4}f\.size\(640, 400\)\n/);
+    assert.equal(editor.toPython(), toPython(editor.save()));
+
+    bf(element, "copy").click();                         // the pasted block is picked: Copy holds it and changes nothing
+    await later();
+    assert.match(element.querySelector(".bfp-info").textContent, /^Copied\./);
+
+    editor.undo();                                       // the paste
+    assert.doesNotMatch(editor.toPython(), /f\.fill/);
+    editor.undo();                                       // the cut
+    assert.match(editor.toPython(), /def draw\(\):\n {4}global x\n {4}f\.background\("white"\)\n {4}f\.fill\("seagreen"\)\n/);
+    assert.doesNotMatch(editor.toPython(), /def setup\(\):\n {4}f\.fill/);
   });
 });
