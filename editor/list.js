@@ -26,7 +26,9 @@ import { applyGear, gearFor } from "./phone/gear.js";
 import { labelOf, openBlockList, rowsFor } from "./phone/blocklist.js";
 import { checkTable, contextAt, orderRows } from "./phone/guess.js";
 import { blockAtLine } from "./phone/lines.js";
-import { actionsFor, addAt, duplicate, firstBody, inOneStep, moveDown, moveIn, moveOut, moveUp, remove, wrapIn } from "./phone/moves.js";
+import {
+  actionsFor, addAt, copyBlock, cutBlock, duplicate, firstBody, inOneStep, moveDown, moveIn, moveOut, moveUp, MOVE_WORDS, pasteBelow, remove, wrapIn,
+} from "./phone/moves.js";
 import { openChoiceSheet, openNameSheet, openTextSheet } from "./phone/pickers.js";
 import { describeProgram, LOOKS, textOfParts } from "./phone/rows.js";
 import { Recent } from "./phone/slots.js";
@@ -267,7 +269,10 @@ export function attachList(workspace, { frame, scroller, list, catalogue = null,
       down: () => act(moveDown),
       in: () => act(moveIn),
       out: () => act(moveOut),
-      copy: () => act((block) => { pick(duplicate(workspace, block)); return null; }),
+      duplicate: () => act((block) => { pick(duplicate(workspace, block)); return null; }),
+      cut: () => act((block) => { pick(null); cutBlock(block); return MOVE_WORDS.cut; }),
+      copy: () => act((block) => { copyBlock(block); return MOVE_WORDS.copied; }),
+      paste: () => act((block) => { const put = pasteBelow(workspace, block); if (put.block) pick(put.block); return put.problem ?? null; }),
       delete: () => act((block) => { pick(null); remove(block); return null; }),
       wrap: () => { wrapping = true; drawBar(); },
       wrapWith: (type) => wrap(type),

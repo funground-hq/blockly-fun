@@ -12,7 +12,8 @@ import { BLOCKS } from "../editor/blocks/table.js";
 import { generator, headerLines } from "../editor/generator/python.js";
 import { describeProgram, inkFor, LOOKS, segmentsOf, textOfParts } from "../editor/phone/rows.js";
 import {
-  actionsFor, addAt, duplicate, moveDown, moveIn, moveOut, moveUp, remove, takeOut, wrapIn, MOVE_WORDS,
+  actionsFor, addAt, clearClipboard, copyBlock, cutBlock, duplicate, hasClipboard, moveDown, moveIn, moveOut, moveUp, pasteBelow, remove,
+  takeOut, wrapIn, MOVE_WORDS,
 } from "../editor/phone/moves.js";
 import { blockAtLine } from "../editor/phone/lines.js";
 import { stmt as s, val as v, text as t, name as x, program } from "./dsl.js";
@@ -273,6 +274,65 @@ test("copy puts a copy right under, wrap puts the block in a new C, delete takes
     assert.equal(python(workspace).split("f.fill(\"seagreen\")").length, 2);
     wrapIn(workspace, first(workspace, "circle"), "repeat");
     assert.match(python(workspace), /for _ in range\(10\):\n {8}f\.circle\(x, f\.height \/ 2, 80\)\n {4}x \+= 150/);
+  });
+});
+
+// BF-D-057: Up and Down stay in a section; Cut, Copy and Paste take a block to another one.
+
+test("with nothing held, Paste is off and says so", () => {
+  clearClipboard();
+  withWorkspace(timeBased, (workspace) => {
+    assert.equal(actionsFor(first(workspace, "fill")).paste, false);
+    assert.equal(pasteBelow(workspace, first(workspace, "fill")).problem, MOVE_WORDS.nothingHeld);
+  });
+});
+
+test("copy holds the block and changes nothing; paste puts a new copy below the picked line, as often as it is pressed", () => {
+  clearClipboard();
+  withWorkspace(timeBased, (workspace) => {
+    const before = python(workspace);
+    copyBlock(first(workspace, "fill"));
+    assert.equal(python(workspace), before);
+    assert.equal(hasClipboard(), true);
+    assert.equal(actionsFor(first(workspace, "canvas_size")).paste, true);
+    const pasted = pasteBelow(workspace, first(workspace, "canvas_size")).block;
+    assert.equal(pasted.previousConnection.targetBlock(), first(workspace, "canvas_size"));
+    assert.match(python(workspace), /def setup\(\):\n {4}f\.size\(640, 400\)\n {4}f\.fill\("seagreen"\)\n/);
+    pasteBelow(workspace, pasted);
+    assert.equal(python(workspace).split("f.fill(\"seagreen\")").length, 4, "the first and two pasted");
+  });
+});
+
+test("paste on a section heading puts the block first in that section: above its first line, where Up cannot go", () => {
+  clearClipboard();
+  withWorkspace(timeBased, (workspace) => {
+    copyBlock(first(workspace, "background"));
+    assert.ok(pasteBelow(workspace, first(workspace, "sketch_start")).block);
+    assert.match(python(workspace), /def setup\(\):\n {4}f\.background\("white"\)\n {4}f\.size\(640, 400\)\n/);
+  });
+});
+
+test("cut takes the block and what is inside it out; paste puts it in another section, and the copy is new each time", () => {
+  clearClipboard();
+  withWorkspace(timeBased, (workspace) => {
+    const blocks = workspace.getAllBlocks(false).length;
+    cutBlock(first(workspace, "if"));
+    assert.doesNotMatch(python(workspace), /if x > f\.width/);
+    assert.ok(workspace.getAllBlocks(false).length < blocks);
+    const pasted = pasteBelow(workspace, first(workspace, "canvas_size")).block;
+    assert.match(python(workspace), /f\.size\(640, 400\)\n {4}if x > f\.width:\n {8}x = 0\n/);
+    assert.equal(workspace.getAllBlocks(false).length, blocks, "the if and the set inside it, back");
+    const again = pasteBelow(workspace, pasted).block;
+    assert.notEqual(again.id, pasted.id);
+  });
+});
+
+test("a pasted block goes between the picked line and the one under it", () => {
+  clearClipboard();
+  withWorkspace(timeBased, (workspace) => {
+    copyBlock(first(workspace, "change"));
+    pasteBelow(workspace, first(workspace, "background"));
+    assert.match(python(workspace), /f\.background\("white"\)\n {4}x \+= 150 \* f\.delta_time\n {4}f\.fill\("seagreen"\)\n/);
   });
 });
 

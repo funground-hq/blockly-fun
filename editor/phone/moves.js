@@ -1,4 +1,4 @@
-// Moving, copying, deleting, wrapping and adding statements by their connections (BF-D-053). No page: a block, the workspace and
+// Moving, copying, cutting, pasting, deleting, wrapping and adding statements by their connections (BF-D-053, BF-D-057). No page: a block, the workspace and
 // Blockly's connections. The list (list.js) calls these; it decides what is picked and what is drawn afterwards. Every function here
 // changes the program and leaves the undo step to the caller (inOneStep).
 //
@@ -18,6 +18,9 @@ export const MOVE_WORDS = {
   noRoom: "The block above has no room inside.",
   notInside: "It is not inside another block.",
   cannot: "That block cannot go there.",
+  cut: "Cut. Pick a line: Paste puts it below.",
+  copied: "Copied. Pick a line: Paste puts it below.",
+  nothingHeld: "Nothing to paste. Cut or copy a block first.",
 };
 
 /** Runs `fn` as one step to undo (a step that is already open is joined). */
@@ -106,7 +109,10 @@ export function actionsFor(block) {
     down: (!!next && !!next.nextConnection) || (!next && !!body && (body.index < body.bodies.length - 1 || !!body.parent.nextConnection)),
     in: a.kind === "sibling" && !!lastBody(a.block),
     out: !!block.getSurroundParent()?.nextConnection,
-    copy: !!block.nextConnection && !!block.previousConnection,
+    duplicate: !!block.nextConnection && !!block.previousConnection,
+    cut: !!block.previousConnection,
+    copy: !!block.previousConnection,
+    paste: hasClipboard() && !!belowOf(block),
     delete: true,
     wrap: !!block.previousConnection,
   };
@@ -204,10 +210,12 @@ export function moveOut(block) {
   return null;
 }
 
+/** The saved state of a statement and what is in it, not the blocks under it, with no ids: appending it makes a new copy. */
+const saveAlone = (block) => Blockly.serialization.blocks.save(block, { addCoordinates: false, addNextBlocks: false, saveIds: false });
+
 /** A copy of the statement (and what is in it), put right under it. Gives the copy. */
 export function duplicate(workspace, block) {
-  const state = Blockly.serialization.blocks.save(block, { addCoordinates: false, addNextBlocks: false, saveIds: false });
-  const copy = Blockly.serialization.blocks.append(state, workspace, { recordUndo: true });
+  const copy = Blockly.serialization.blocks.append(saveAlone(block), workspace, { recordUndo: true });
   block.nextConnection.connect(copy.previousConnection);
   return copy;
 }
@@ -215,6 +223,47 @@ export function duplicate(workspace, block) {
 export function remove(block) {
   takeOut(block);
   block.dispose(false);
+}
+
+// The clipboard (BF-D-057): one statement and what is in it, as Blockly saves it. It belongs to the page, not to one editor, so a block
+// can go from one sketch to another. Paste makes a new copy each time. Cut and Paste are one step to undo each; the clipboard is not.
+let held = null;
+
+export const hasClipboard = () => held !== null;
+
+/** Empties the clipboard (for the tests, and a host that starts again). */
+export function clearClipboard() {
+  held = null;
+}
+
+/** Holds a copy of the statement and what is in it. */
+export function copyBlock(block) {
+  held = saveAlone(block);
+}
+
+/** Holds the statement and what is in it, and takes it out of the program. */
+export function cutBlock(block) {
+  copyBlock(block);
+  remove(block);
+}
+
+/**
+ * Puts a new copy of what is held just under `owner`, or first in its body when `owner` is a section heading (a hat). Gives `{block}`, or
+ * `{problem}` (a sentence) with nothing added.
+ */
+export function pasteBelow(workspace, owner) {
+  if (!held) return { problem: MOVE_WORDS.nothingHeld };
+  const into = belowOf(owner);
+  if (!into) return { problem: MOVE_WORDS.cannot };
+  const block = Blockly.serialization.blocks.append(held, workspace, { recordUndo: true });
+  const fits = !!block.previousConnection && workspace.connectionChecker.canConnect(block.previousConnection, into, false, Infinity)
+    && (!into.targetBlock() || !!block.nextConnection);          // a block that ends a stack cannot go above another
+  if (!fits) {
+    block.dispose(false);
+    return { problem: MOVE_WORDS.cannot };
+  }
+  into.connect(block.previousConnection);
+  return { block };
 }
 
 /** Puts a new C block (repeat, count, if) where the block is, with the block inside it. Gives the new block. */

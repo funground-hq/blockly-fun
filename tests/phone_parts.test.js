@@ -274,9 +274,13 @@ test("what can be done with a picked block: ends and C blocks differ", () => {
     assert.equal(change.in, false);                    // the circle above it has no inside
     assert.equal(change.up, true);
     const fill = actionsFor(block("fill"));
+    assert.equal(fill.duplicate, true);
+    assert.equal(fill.cut, true);
     assert.equal(fill.copy, true);
     const hat = actionsFor(block("sketch_frame"));
     assert.equal(hat.wrap, false);
+    assert.equal(hat.duplicate, false);
+    assert.equal(hat.cut, false);                      // a section heading has nothing to hang under (BF-D-057)
     assert.equal(hat.copy, false);
   });
 });
